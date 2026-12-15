@@ -41,12 +41,14 @@ public final class PositionCovariance {
                     throw new IllegalArgumentException("Covariance must be symmetric");
                 }
 
-                for (int k = 0; k < j; k++)
+                for (int k = 0; k < j; k++) {
                     value -= lower[i][k] * lower[j][k];
+                }
 
                 // a collapsed axis has no enclosed three-dimensional volume
-                if (i == j && !(value > 0))
+                if (i == j && !(value > 0)) {
                     throw new IllegalArgumentException("Expected positive definite covariance");
+                }
 
                 lower[i][j] = (i == j) ? Math.sqrt(value) : value / lower[j][j];
             }
@@ -81,8 +83,9 @@ public final class PositionCovariance {
 
     /** Transform a sphere of the requested Mahalanobis radius. Color alpha sets surface opacity. */
     public Model ellipsoid(double sigma, Color color) {
-        if (!(sigma > 0 && Double.isFinite(sigma)))
+        if (!(sigma > 0 && Double.isFinite(sigma))) {
             throw new IllegalArgumentException("Expected positive radius");
+        }
 
         Sphere sphere = new Sphere(1, 20, 40, color);
         Model shell = new Model();
@@ -114,7 +117,6 @@ public final class PositionCovariance {
         double length = Math.hypot(x, Math.hypot(y, z));
 
         vertex.setNormal((float) (x / length), (float) (y / length), (float) (z / length));
-
         vertex.setPos(position);
     }
 

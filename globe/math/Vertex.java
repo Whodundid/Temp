@@ -18,21 +18,17 @@ public class Vertex {
     //==============
 
     public Vertex() { this(new Vector3(), new Vector2(), new Vector3()); }
-
     public Vertex(Vertex v) {
         this(new Vector3(v.pos), new Vector2(v.tex), (v.norm != null) ? new Vector3(v.norm) : new Vector3());
     }
 
     public Vertex(Vector3 position) { this(new Vector3(position), new Vector2(), new Vector3()); }
-
     public Vertex(float x, float y, float z) { this(new Vector3(x, y, z), new Vector2(), new Vector3()); }
-
     public Vertex(float x, float y, float z, float u, float v) {
         this(new Vector3(x, y, z), new Vector2(u, v), new Vector3());
     }
 
     public Vertex(Vector3 position, Vector2 texture) { this(position, texture, new Vector3()); }
-
     public Vertex(Vector3 position, Vector2 texture, Vector3 normal) {
         this.pos = (position != null) ? position : new Vector3();
         this.tex = (texture != null) ? texture : new Vector2();
@@ -46,7 +42,6 @@ public class Vertex {
     @Override
     public String toString() {
         String n = (norm != null) ? (", n=<" + norm.x + "," + norm.y + "," + norm.z + ">") : "";
-
         return "<" + pos.x + "," + pos.y + "," + pos.z + ">, uv=<" + tex.x + "," + tex.y + ">" + n;
     }
 
@@ -56,7 +51,6 @@ public class Vertex {
 
     public Vertex normalizeNormal() {
         if (norm != null) norm = norm.normalize();
-
         return this;
     }
 
@@ -73,21 +67,18 @@ public class Vertex {
     public Vertex withNormal(Vector3 n) {
         Vertex out = this.copy();
         out.setNormal(n);
-
         return out;
     }
 
     /** Apply an object/world transform to this owned vertex position. */
     public Vertex transformPosition(Matrix4 model) {
         pos = model.multiply(pos);
-
         return this;
     }
 
     /** Supply the inverse-transpose of the object's upper 3x3 matrix. */
     public Vertex transformNormal(Matrix3 normalMatrix) {
         norm = normalMatrix.transform(norm).normalize();
-
         return this;
     }
 
@@ -103,42 +94,34 @@ public class Vertex {
 
     public Vertex setPos(float x, float y, float z) {
         this.pos.set(x, y, z);
-
         return this;
     }
 
     public Vertex setPos(Vector3 p) {
         this.pos.set(p);
-
         return this;
     }
 
     public Vertex setTex(float u, float v) {
         this.tex.set(u, v);
-
         return this;
     }
 
     public Vertex setTex(Vector2 t) {
         this.tex.set(t);
-
         return this;
     }
 
     public Vertex setNormal(float x, float y, float z) {
         if (this.norm == null) this.norm = new Vector3();
-
         this.norm.set(x, y, z);
-
         return this;
     }
 
     public Vertex setNormal(Vector3 n) {
         if (n == null) return this;
         if (this.norm == null) this.norm = new Vector3();
-
         this.norm.set(n);
-
         return this;
     }
 
@@ -167,7 +150,8 @@ public class Vertex {
             nx /= len;
             ny /= len;
             nz /= len;
-        } else {
+        }
+        else {
             nx = ny = nz = 0f;
         }
 
@@ -192,15 +176,9 @@ public class Vertex {
         boolean an = a.norm != null, bn = b.norm != null, cn = c.norm != null;
 
         if (an || bn || cn) {
-            float nx = ((an) ? a.norm.x : 0f) * wa
-                + ((bn) ? b.norm.x : 0f) * wb
-                + ((cn) ? c.norm.x : 0f) * wc;
-            float ny = ((an) ? a.norm.y : 0f) * wa
-                + ((bn) ? b.norm.y : 0f) * wb
-                + ((cn) ? c.norm.y : 0f) * wc;
-            float nz = ((an) ? a.norm.z : 0f) * wa
-                + ((bn) ? b.norm.z : 0f) * wb
-                + ((cn) ? c.norm.z : 0f) * wc;
+            float nx = ((an) ? a.norm.x : 0f) * wa + ((bn) ? b.norm.x : 0f) * wb + ((cn) ? c.norm.x : 0f) * wc;
+            float ny = ((an) ? a.norm.y : 0f) * wa + ((bn) ? b.norm.y : 0f) * wb + ((cn) ? c.norm.y : 0f) * wc;
+            float nz = ((an) ? a.norm.z : 0f) * wa + ((bn) ? b.norm.z : 0f) * wb + ((cn) ? c.norm.z : 0f) * wc;
             out.norm = new Vector3(nx, ny, nz).normalize();
         }
 
@@ -208,4 +186,3 @@ public class Vertex {
     }
 
 }
-

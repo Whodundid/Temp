@@ -3,6 +3,7 @@ package controller.globe.sensor;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import controller.globe.Entity;
 import controller.globe.math.Vector3;
@@ -102,7 +103,7 @@ public final class SensorView {
 
     public String legend() {
         return String.format(
-            java.util.Locale.ROOT,
+            Locale.ROOT,
             "Cyan FOV %.0f x %.0f°   |   Yellow boresight   |   Violet regard 360° / %.0f–90°   |   %.0f–%.0f km",
             HALF_WIDTH * 2,
             HALF_HEIGHT * 2,
@@ -115,7 +116,6 @@ public final class SensorView {
     /** Converts local look angles and slant range to a body-relative point. */
     public Vector3 point(double rangeKm, double bearing, double tilt) {
         float distance = (float) (rangeKm * scale);
-
         return site.add(direction(bearing, tilt).mul(distance));
     }
 
@@ -141,14 +141,12 @@ public final class SensorView {
 
     public boolean inRegard(Look look) {
         boolean withinRange = look.rangeKm >= minimum && look.rangeKm <= maximum;
-
         return withinRange && look.elevation >= FLOOR && look.elevation <= 90;
     }
 
     public boolean covers(Look look) {
         double difference = Math.IEEEremainder(look.azimuth - azimuth, 360);
         boolean withinWidth = Math.abs(difference) <= HALF_WIDTH || look.elevation == 90;
-
         return inRegard(look) && withinWidth && Math.abs(look.elevation - elevation) <= HALF_HEIGHT;
     }
 
@@ -236,4 +234,3 @@ public final class SensorView {
     }
 
 }
-

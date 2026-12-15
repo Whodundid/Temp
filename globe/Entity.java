@@ -2,6 +2,7 @@ package controller.globe;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import controller.globe.math.Vector3;
@@ -30,15 +31,14 @@ public class Entity {
     public Color latitudeColor = Color.WHITE;
     public Color longitudeColor = Color.WHITE;
 
-    /** Can be used to store custom specific values. */
-    public Map<String, Object> properties;
+    /** Displayed in insertion order when hovering over this entity. */
+    public Map<String, Object> properties = new LinkedHashMap<>();
 
     //==============
     // Constructors
     //==============
 
     public Entity(Model model) { this(null, model); }
-
     public Entity(String name, Model model) {
         this.name = name;
         this.model = model;
@@ -49,6 +49,11 @@ public class Entity {
     //=========
 
     public void update(float dt) {}
+
+    public Entity property(String key, Object value) {
+        properties.put(key, value);
+        return this;
+    }
 
     void copyMapSettings(Entity source) {
         countryBorders = source.countryBorders;
@@ -65,7 +70,6 @@ public class Entity {
     //=========
 
     public String getName() { return name; }
-
     public Model getModel() { return model; }
 
     //=========
@@ -73,14 +77,12 @@ public class Entity {
     //=========
 
     public void setPosition(float x, float y, float z) { position.set(x, y, z); }
-
+    public void setScale(float x, float y, float z) { scale.set(x, y, z); }
+    public void setScale(float s) { scale.set(s, s, s); }
+    
     public void setRotationDegrees(float x, float y, float z) {
         rotation.set((float) Math.toRadians(x), (float) Math.toRadians(y), (float) Math.toRadians(z));
     }
-
-    public void setScale(float x, float y, float z) { scale.set(x, y, z); }
-
-    public void setScale(float s) { scale.set(s, s, s); }
 
 }
 

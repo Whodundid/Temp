@@ -8,7 +8,11 @@ public record SensorUpdate(
     double altitudeKm,
     double azimuthDeg,
     double elevationDeg
-) {
+){
+    //==============
+    // Constructors
+    //==============
+    
     public SensorUpdate {
         name = key(name);
 
@@ -27,7 +31,11 @@ public record SensorUpdate(
         azimuthDeg %= 360;
         if (azimuthDeg < 0) azimuthDeg += 360;
     }
-
+    
+    //================
+    // Static Methods
+    //================
+    
     static String key(String name) {
         // unnamed samples cannot be routed to a site
         if (name == null || name.isBlank()) throw new IllegalArgumentException("Sensor name required");
@@ -36,4 +44,3 @@ public record SensorUpdate(
     }
 
 }
-

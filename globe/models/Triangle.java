@@ -28,9 +28,7 @@ public class Triangle extends Model {
     //==============
 
     public Triangle() { this(new Vertex(), new Vertex(), new Vertex()); }
-
     public Triangle(Vertex a, Vertex b, Vertex c) { this(a, b, c, Color.WHITE); }
-
     public Triangle(Vertex a, Vertex b, Vertex c, Color color) {
         set(a, b, c, color);
         triangles.add(this);
@@ -42,7 +40,6 @@ public class Triangle extends Model {
     }
 
     public Triangle(Vector3 a, Vector3 b, Vector3 c) { this(new Vertex(a), new Vertex(b), new Vertex(c)); }
-
     public Triangle(Vector3 a, Vector3 b, Vector3 c, Color color) {
         this(new Vertex(a), new Vertex(b), new Vertex(c), color);
     }
@@ -56,25 +53,18 @@ public class Triangle extends Model {
     }
 
     public Triangle(
-        float ax,
-        float ay,
-        float az,
-        float bx,
-        float by,
-        float bz,
-        float cx,
-        float cy,
-        float cz,
-        float au,
-        float av,
-        float bu,
-        float bv,
-        float cu,
-        float cv,
+        float ax, float ay, float az,
+        float bx, float by, float bz,
+        float cx, float cy, float cz,
+        float au, float av,
+        float bu, float bv,
+        float cu, float cv,
         BufferedImage image
     ){
         this(
-            new Vertex(ax, ay, az, au, av), new Vertex(bx, by, bz, bu, bv), new Vertex(cx, cy, cz, cu, cv),
+            new Vertex(ax, ay, az, au, av),
+            new Vertex(bx, by, bz, bu, bv),
+            new Vertex(cx, cy, cz, cu, cv),
             image
         );
     }
@@ -116,19 +106,14 @@ public class Triangle extends Model {
     }
 
     public Vector3 v0() { return v0.pos; }
-
     public Vector3 v1() { return v1.pos; }
-
     public Vector3 v2() { return v2.pos; }
 
     public Vector2 t0() { return v0.tex; }
-
     public Vector2 t1() { return v1.tex; }
-
     public Vector2 t2() { return v2.tex; }
 
     public Vector3 calculateNormal(Vector3 ignored) { return Vertex.faceNormal(v0, v1, v2); }
-
     public float cameraRay(Vector3 normal, Vector3 eye) { return normal.dot(v0.pos.sub(eye)); }
 
     public Triangle positionInWindow(Vector3 ignored, float width, float height) {
@@ -210,4 +195,3 @@ public class Triangle extends Model {
     }
 
 }
-

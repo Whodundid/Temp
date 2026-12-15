@@ -23,21 +23,15 @@ public class Sphere extends Model {
     //==============
 
     public Sphere() { this(1); }
-
     public Sphere(float radius) { this(radius, 32, 64, Color.WHITE, Color.WHITE); }
-
     public Sphere(float radius, int stacks, int sectors) {
         this(radius, stacks, sectors, Color.WHITE, Color.WHITE);
     }
 
     public Sphere(Color color) { this(1, 32, 64, color, color); }
-
     public Sphere(Color a, Color b) { this(1, 32, 64, a, b); }
-
     public Sphere(float radius, Color color) { this(radius, 32, 64, color, color); }
-
     public Sphere(float radius, Color a, Color b) { this(radius, 32, 64, a, b); }
-
     public Sphere(float radius, int stacks, int sectors, Color color) {
         this(radius, stacks, sectors, color, color);
     }
@@ -52,9 +46,7 @@ public class Sphere extends Model {
     }
 
     public Sphere(BufferedImage image) { this(1, image); }
-
     public Sphere(float radius, BufferedImage image) { this(radius, 64, 128, image); }
-
     public Sphere(float radius, int stacks, int sectors, BufferedImage image) {
         this.radius = radius;
         stackCount = stacks;

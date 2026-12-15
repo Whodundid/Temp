@@ -27,9 +27,9 @@ public final class ObjLoader {
         String path = (resource.startsWith("/")) ? resource : "/" + resource;
         try (InputStream input = ObjLoader.class.getResourceAsStream(path)) {
             if (input == null) throw new IOException("Missing OBJ resource: " + resource);
-
             return parse(new String(input.readAllBytes(), StandardCharsets.UTF_8));
-        } catch (IOException e) {
+        }
+        catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
@@ -37,7 +37,8 @@ public final class ObjLoader {
     public static Model loadModelFromObjFile(File file) {
         try {
             return parse(Files.readString(file.toPath()));
-        } catch (IOException e) {
+        }
+        catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
@@ -46,7 +47,7 @@ public final class ObjLoader {
         var data = ObjStuff.parseObj(text, true);
         Model model = new Model();
 
-        for (var face : data.faces)
+        for (var face : data.faces) {
             for (int i = 1; i + 1 < face.refs.size(); i++) {
                 model.triangles.add(
                     new Triangle(
@@ -57,9 +58,9 @@ public final class ObjLoader {
                     )
                 );
             }
+        }
 
         return model;
     }
 
 }
-

@@ -57,7 +57,8 @@ final class CountryBorders {
         Color longitude = (showLongitude && settings.longitudeLabels) ? settings.longitudeColor : null;
         if (latitude == null && longitude == null) {
             labels = null;
-        } else if (labels == null || !labels.matches(latitude, longitude)) {
+        }
+        else if (labels == null || !labels.matches(latitude, longitude)) {
             labels = new GridLabels(latitude, longitude);
         }
 
@@ -134,10 +135,10 @@ final class CountryBorders {
             
             if (i % 4 == 2 && previousDepth > 0 && depth > 0) {
                 stroke(
-                    (.5 + .5 * previousX / previousDepth) * width,
-                    (.5 - .5 * previousY / previousDepth) * height,
-                    (.5 + .5 * x / depth) * width,
-                    (.5 - .5 * y / depth) * height,
+                    (0.5 + 0.5 * previousX / previousDepth) * width,
+                    (0.5 - 0.5 * previousY / previousDepth) * height,
+                    (0.5 + 0.5 * x / depth) * width,
+                    (0.5 - 0.5 * y / depth) * height,
                     opacity
                 );
             }

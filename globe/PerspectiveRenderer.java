@@ -41,7 +41,8 @@ public class PerspectiveRenderer {
         Matrix4 mvp,
         TextureData texture,
         double distance,
-        Vector3 center
+        Vector3 center,
+        Entity owner
     ){}
     
     private static final class TextureData {
@@ -94,6 +95,9 @@ public class PerspectiveRenderer {
     // Fields
     //========
     
+    private final LineLayer lines = new LineLayer();
+    private Entity owner;
+    private EntityHits hits;
     private boolean cacheEarth;
     private EarthFrameKey previousEarth;
     private int[] earthPixels;
@@ -152,7 +156,22 @@ public class PerspectiveRenderer {
         boolean enableBlend,
         boolean ssaa
     ){
+        render(camera, entities, canvas, screenWidth, screenHeight, enableBlend, ssaa, null);
+    }
+
+    public void render(
+        Camera camera,
+        List<Entity> entities,
+        BufferedImage canvas,
+        int screenWidth,
+        int screenHeight,
+        boolean enableBlend,
+        boolean ssaa,
+        EntityHits picking
+    ){
+        hits = picking;
         if (canvas == null || screenWidth <= 0 || screenHeight <= 0) {
+            if (hits != null) hits.begin(0, 0);
             return;
         }
         
@@ -179,7 +198,6 @@ public class PerspectiveRenderer {
         if (depth == null || depth.length != width * height) {
             depth = new float[width * height];
         }
-        
 
         trianglesDrawn = pixelsDrawn = 0;
         blend = enableBlend;
@@ -190,20 +208,33 @@ public class PerspectiveRenderer {
         camera.setViewport(screenHeight, fov);
         translucent.clear();
         
+        if (hits != null) hits.begin(width, height);
+        lines.begin(width, height);
         int start = prepareBackground(camera, entities);
         for (int i = start; i < entities.size(); i++) {
             Entity entity = entities.get(i);
             if (!entity.hidden && entity.model != null) {
                 Matrix4 model = Matrix4.composeTRS(entity.position, entity.rotation, entity.scale);
+                owner = entity;
                 renderModel(camera, entity.model, model, entity);
             }
         }
         
+        owner = null;
+        lines.sort();
         translucent.sort(Comparator.comparingDouble((DrawCall d) -> d.distance).reversed());
         
         for (DrawCall call : translucent) {
+            // interleave individual line pixels with the existing back-to-front draw order
+            double limit = (call.distance > 0)
+                ? -projection.m22 + projection.m23 / call.distance
+                : Double.NEGATIVE_INFINITY
+            ;
+            pixelsDrawn += lines.compositeUntil(limit, pixels, depth, blend, hits);
+
+            owner = call.owner;
             if (call.model instanceof Particles particles) {
-                drawParticle(particles, call.center);
+                drawParticle(particles, call.center, call.texture);
             }
             else {
                 drawTriangle(
@@ -217,9 +248,13 @@ public class PerspectiveRenderer {
                 );
             }
         }
+        pixelsDrawn += lines.compositeUntil(Double.NEGATIVE_INFINITY, pixels, depth, blend, hits);
+
         // do not retain model/texture references after a rebuild.
         translucent.clear();
-        
+        owner = null;
+        hits = null;
+
         if (ssaa) {
             Graphics2D g = canvas.createGraphics();
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
@@ -247,6 +282,7 @@ public class PerspectiveRenderer {
         if (stationary && earthReady) {
             System.arraycopy(earthPixels, 0, pixels, 0, width * height);
             System.arraycopy(earthDepth, 0, depth, 0, width * height);
+            if (hits != null) hits.restoreSurface(depth, meshOwner(first));
             return 1;
         }
 
@@ -259,6 +295,7 @@ public class PerspectiveRenderer {
         if (!stationary) return 0;
 
         Matrix4 transform = Matrix4.composeTRS(first.position, first.rotation, first.scale);
+        owner = first;
         renderModel(camera, first.model, transform, first);
 
         // transparent geometry must be sorted with the rest of the scene on each frame
@@ -295,8 +332,7 @@ public class PerspectiveRenderer {
         if (model instanceof Line3D line) drawLineModel(line, mvp);
         
         boolean earthGrid = model instanceof Sphere sphere && sphere.stackCount == 64 && sphere.sectorCount == 128;
-        boolean overlay = earthGrid && settings != null
-            && (settings.countryBorders || settings.latitudeLines || settings.longitudeLines);
+        boolean overlay = earthGrid && settings != null && (settings.countryBorders || settings.latitudeLines || settings.longitudeLines);
         if (overlay) {
             if (borders == null) borders = new CountryBorders();
             Sphere earth = (Sphere) model;
@@ -328,7 +364,7 @@ public class PerspectiveRenderer {
             if (model.opacity < 1 || color.getAlpha() < 255 || (texture != null && texture.alpha)) {
                 Vector3 c = transform.multiply(triangle.v0.pos.add(triangle.v1.pos).add(triangle.v2.pos).div(3));
                 double distance = -view.multiply(c).z;
-                translucent.add(new DrawCall(model, triangle, transform, inverse, mvp, texture, distance, null));
+                translucent.add(new DrawCall(model, triangle, transform, inverse, mvp, texture, distance, null, owner));
             }
             else {
                 drawTriangle(camera, model, triangle, transform, inverse, mvp, texture);
@@ -370,7 +406,6 @@ public class PerspectiveRenderer {
             out[1] = mvp.m10 * p.x + mvp.m11 * p.y + mvp.m12 * p.z + mvp.m13;
             out[2] = mvp.m20 * p.x + mvp.m21 * p.y + mvp.m22 * p.z + mvp.m23;
             out[3] = mvp.m30 * p.x + mvp.m31 * p.y + mvp.m32 * p.z + mvp.m33;
-            
             out[4] = v.tex.x;
             out[5] = v.tex.y;
             
@@ -475,7 +510,7 @@ public class PerspectiveRenderer {
     private void project(double[] clip, double[] out) {
         double inv = 1 / clip[3];
         out[0] = (clip[0] * inv * 0.5 + 0.5) * width;
-        out[1] = (.5 - clip[1] * inv * 0.5) * height;
+        out[1] = (0.5 - clip[1] * inv * 0.5) * height;
         out[2] = clip[2] * inv;
         out[3] = inv;
         out[4] = clip[4] * inv;
@@ -510,6 +545,7 @@ public class PerspectiveRenderer {
         int maxY = Math.min(height - 1, (int) Math.floor(Math.max(a[1], Math.max(b[1], c[1])) - 0.5));
         boolean ab = topLeft(a, b), bc = topLeft(b, c), caEdge = topLeft(c, a);
         double inverseArea = 1 / area;
+        Entity surface = (hits == null) ? null : meshOwner(owner);
         boolean opaqueTexture = texture != null && !texture.alpha && color == 0xffffffff && opacity == 1;
         
         for (int y = minY; y <= maxY; y++) {
@@ -538,6 +574,7 @@ public class PerspectiveRenderer {
                     int blue = (int) ((texel & 255) * lighting);
                     pixels[index] = 0xff000000 | (red << 16) | (green << 8) | blue;
                     depth[index] = z;
+                    if (hits != null) hits.mark(index, surface);
                     pixelsDrawn++;
                     continue;
                 }
@@ -550,6 +587,7 @@ public class PerspectiveRenderer {
                 int shaded = (alpha << 24) | (r << 16) | (g << 8) | bl;
                 pixels[index] = (blend && alpha < 255) ? blend(shaded, pixels[index]) : shaded | 0xff000000;
                 if (alpha == 255 || !blend) depth[index] = z;
+                if (hits != null && (surface != null || alpha == 255 || !blend)) hits.mark(index, surface);
                 
                 pixelsDrawn++;
             }
@@ -558,6 +596,8 @@ public class PerspectiveRenderer {
     
     private void renderParticles(Particles particles, Matrix4 projection) {
         boolean soft = particles.shape == Particles.Shape.GAUSSIAN;
+        TextureData texture = (particles.texture == null) ? null: textures.computeIfAbsent(particles.texture, TextureData::new);
+        boolean transparent = soft || particles.isTransparent() || (texture != null && texture.alpha);
         
         for (Vector3 point : particles.points) {
             Vector3 center = projection.multiply(point);
@@ -567,20 +607,21 @@ public class PerspectiveRenderer {
                 continue;
             }
             
-            if (!soft && !particles.isTransparent()) {
-                drawParticle(particles, center);
+            if (!transparent) {
+                drawParticle(particles, center, texture);
                 continue;
             }
             
             // perspective clip w equals forward depth, matching the translucent triangle sort
             double distance = center.w;
-            translucent.add(new DrawCall(particles, null, null, null, null, null, distance, center));
+            DrawCall call = new DrawCall(particles, null, null, null, null, texture, distance, center, owner);
+            translucent.add(call);
         }
     }
     
-    private void drawParticle(Particles particles, Vector3 center) {
-        double x = (.5 + 0.5 * center.x / center.w) * width;
-        double y = (.5 - 0.5 * center.y / center.w) * height;
+    private void drawParticle(Particles particles, Vector3 center, TextureData texture) {
+        double x = (0.5 + 0.5 * center.x / center.w) * width;
+        double y = (0.5 - 0.5 * center.y / center.w) * height;
         float depthValue = center.z / center.w;
         int w = Math.max(1, (int) Math.round(particles.width * pixelScale));
         int h = Math.max(1, (int) Math.round(particles.height * pixelScale));
@@ -606,10 +647,22 @@ public class PerspectiveRenderer {
                 
                 double horizontal = 2.0 * (column - left + 0.5) / w - 1;
                 double coverage = particles.coverage(horizontal, vertical);
-                int alpha = (int) Math.round(opacity * coverage);
+                int texel = color;
+                double alphaScale = opacity;
+
+                // use the unclipped pane dimensions so viewport edges do not stretch the image
+                if (texture != null) {
+                    double u = (column - left + .5) / w; // horizontal texture coordinate
+                    double v = (row - top + .5) / h; // vertical texture coordinate
+                    texel = texture.sample(u, v);
+                    alphaScale *= (texel >>> 24) / 255.0;
+                }
+
+                int alpha = (int) Math.round(alphaScale * coverage);
                 if (alpha == 0) continue;
                 
-                int source = (alpha << 24) | (color & 0xffffff);
+                if (hits != null) hits.mark(index, owner);
+                int source = (alpha << 24) | (texel & 0xffffff);
                 
                 if (blend && alpha < 255) {
                     pixels[index] = blend(source, pixels[index]);
@@ -625,7 +678,33 @@ public class PerspectiveRenderer {
     }
     
     private void drawLineModel(Line3D model, Matrix4 mvp) {
-        if (!model.drawLine) return;
+        if (model.points.isEmpty() || (!model.drawLine && !model.drawDots)) return;
+
+        lines.beginStrip(model, owner);
+        if (model.drawLine && model.lineWidth > 0) drawSegments(model, mvp);
+        if (model.drawDots && model.dotSize > 0) drawVertices(model, mvp);
+        lines.endStrip();
+    }
+
+    private void drawVertices(Line3D model, Matrix4 transform) {
+        double size = Math.max(1, model.dotSize * pixelScale);
+        double[] center = screen[0];
+
+        for (Vector3 point : model.points) {
+            Vector3 clip = transform.multiply(point);
+
+            // draw only original vertices, never intersections created by clipping the line
+            if (clip.w <= 0 || Math.abs(clip.z) > clip.w) continue;
+
+            center[0] = (.5 + .5 * clip.x / clip.w) * width;
+            center[1] = (.5 - .5 * clip.y / clip.w) * height;
+            center[2] = clip.z / clip.w;
+            lines.stroke(center, center, size);
+        }
+    }
+
+    private void drawSegments(Line3D model, Matrix4 mvp) {
+        double thickness = Math.max(1, model.lineWidth * pixelScale);
         
         for (int i = 1; i < model.points.size(); i++) {
             Vector3 a = mvp.multiply(model.points.get(i - 1)), b = mvp.multiply(model.points.get(i));
@@ -654,7 +733,11 @@ public class PerspectiveRenderer {
             }
             
             if (visible) {
-                line(first, last, ((model.color == null) ? Color.WHITE : model.color).getRGB(), model.lineWidth);
+                if (first[3] <= 0 || last[3] <= 0) continue;
+
+                project(first, screen[0]);
+                project(last, screen[1]);
+                lines.stroke(screen[0], screen[1], thickness);
             }
         }
     }
@@ -680,6 +763,7 @@ public class PerspectiveRenderer {
                     if (px >= 0 && py >= 0 && px < width && py < height && z < depth[py * width + px]) {
                         pixels[py * width + px] = color;
                         depth[py * width + px] = z;
+                        if (hits != null) hits.mark(py * width + px, owner);
                     }
                 }
         }
@@ -689,6 +773,8 @@ public class PerspectiveRenderer {
     // Getters
     //=========
     
+    public LineHits getLineHits() { return lines.snapshot(depth); }
+
     public float getFOV() { return fov; }
     public float getNearPlaneDist() { return near; }
     public float getFarPlaneDist() { return far; }
@@ -757,6 +843,13 @@ public class PerspectiveRenderer {
     // Static Helper Methods
     //=======================
     
+    private static Entity meshOwner(Entity entity) {
+        // large surfaces such as Earth should stay quiet until given descriptive properties
+        if (entity == null || entity.properties == null || entity.properties.isEmpty()) return null;
+
+        return entity;
+    }
+
     private static int clipMask(double[] vertex) {
         double w = vertex[3]; // homogeneous coordinate
         int mask = 0;

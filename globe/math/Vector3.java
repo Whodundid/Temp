@@ -18,11 +18,9 @@ public class Vector3 {
     //==============
 
     public Vector3() { this(0.0f, 0.0f, 0.0f, 1.0f); }
-
     public Vector3(Vector3 v) { this(v.x, v.y, v.z, v.w); }
 
     public Vector3(float x, float y, float z) { this(x, y, z, 1.0f); }
-
     public Vector3(float x, float y, float z, float w) {
         this.x = x;
         this.y = y;
@@ -37,7 +35,6 @@ public class Vector3 {
     @Override
     public String toString() {
         var df = new DecimalFormat("#.#####");
-
         return "<" + df.format(x) + ", " + df.format(y) + ", " + df.format(z) + ">";
     }
 
@@ -49,7 +46,6 @@ public class Vector3 {
         this.x += x;
         this.y += y;
         this.z += z;
-
         return this;
     }
 
@@ -57,7 +53,6 @@ public class Vector3 {
         x += v.x;
         y += v.y;
         z += v.z;
-
         return this;
     }
 
@@ -65,7 +60,6 @@ public class Vector3 {
         this.x -= x;
         this.y -= y;
         this.z -= z;
-
         return this;
     }
 
@@ -73,16 +67,13 @@ public class Vector3 {
         x -= v.x;
         y -= v.y;
         z -= v.z;
-
         return this;
     }
 
     public Vector3 add(float x, float y, float z) { return new Vector3(this.x + x, this.y + y, this.z + z); }
-
     public Vector3 add(Vector3 v) { return new Vector3(x + v.x, y + v.y, z + v.z); }
 
     public Vector3 sub(float x, float y, float z) { return new Vector3(this.x - x, this.y - y, this.z - z); }
-
     public Vector3 sub(Vector3 v) { return new Vector3(x - v.x, y - v.y, z - v.z); }
 
     public Vector3 mul(float s) { return new Vector3(x * s, y * s, z * s, w); }
@@ -107,7 +98,6 @@ public class Vector3 {
     }
 
     public float dot(Vector3 v) { return x * v.x + y * v.y + z * v.z; }
-
     public float len() { return (float) Math.sqrt(dot(this)); }
 
     public void set(Vector3 v) {
@@ -155,4 +145,3 @@ public class Vector3 {
     }
 
 }
-

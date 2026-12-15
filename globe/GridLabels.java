@@ -8,6 +8,7 @@ import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.util.Objects;
 
 /** Transparent equirectangular label layer sampled with the Earth's perspective-correct texture coordinates. */
 final class GridLabels {
@@ -47,7 +48,8 @@ final class GridLabels {
 
             if (latitude != null) drawParallels(graphics);
             if (longitude != null) drawMeridians(graphics);
-        } finally {
+        }
+        finally {
             graphics.dispose();
         }
     }
@@ -57,12 +59,12 @@ final class GridLabels {
     //=========
 
     boolean matches(Color parallels, Color meridians) {
-        return java.util.Objects.equals(latitude, parallels) && java.util.Objects.equals(longitude, meridians);
+        return Objects.equals(latitude, parallels) && Objects.equals(longitude, meridians);
     }
 
     int sample(double u, double v) {
-        double horizontal = u * WIDTH - .5;
-        double vertical = v * HEIGHT - .5;
+        double horizontal = u * WIDTH - 0.5;
+        double vertical = v * HEIGHT - 0.5;
         int x = (int) Math.floor(horizontal);
         int y = (int) Math.floor(vertical);
 
@@ -141,7 +143,7 @@ final class GridLabels {
         double firstWeight = (first >>> 24) * (1 - fraction);
         double secondWeight = (second >>> 24) * fraction;
         double total = firstWeight + secondWeight;
-        if (total < .5) return 0;
+        if (total < 0.5) return 0;
 
         int result = (int) Math.round(total) << 24;
         for (int shift = 0; shift <= 16; shift += 8) {

@@ -24,6 +24,7 @@ import controller.globe.models.Model;
 import controller.globe.models.Particles;
 import controller.globe.models.PositionCovariance;
 import controller.globe.sensor.SensorRegistry;
+import controller.globe.track.TrackRegistry;
 import controller.globe.util.TextureLoader;
 
 /** Standalone entry point, also callable by the surrounding launcher with new Test3DWindow(). */
@@ -55,6 +56,7 @@ public class Test3DWindow extends JFrame {
     private RenderingPanel drawPanel;
     private GlobeSettingsDialog settingsDialog;
     private SensorDialog sensorDialog;
+    private MarkerDialog markerDialog;
 
     //==============
     // Constructors
@@ -154,6 +156,16 @@ public class Test3DWindow extends JFrame {
             sensorDialog.toFront();
         });
         toolbar.add(sensors);
+        JButton markers = new JButton("Markers");
+        markers.addActionListener(e -> {
+            if (markerDialog == null || !markerDialog.isDisplayable()) {
+                markerDialog = new MarkerDialog(this);
+            }
+
+            markerDialog.setVisible(true);
+            markerDialog.toFront();
+        });
+        toolbar.add(markers);
         toolbar.add(cloud);
 
         add(toolbar, BorderLayout.NORTH);
@@ -218,6 +230,8 @@ public class Test3DWindow extends JFrame {
         group.childModels.add(covariance.ellipsoid(2, new Color(45, 200, 245, 85)));
 
         Entity example = new Entity("Sample track", group);
+        example.property("Particles", samples.length);
+        example.property("Uncertainty", "2σ");
         example.setPosition(-5, 3, 12);
         example.hidden = true;
 
@@ -228,6 +242,7 @@ public class Test3DWindow extends JFrame {
     // Getters
     //=========
 
+    public TrackRegistry getTracks() { return drawPanel.getTracks(); }
     public SensorRegistry getSensors() { return drawPanel.getSensors(); }
 
     public RenderingPanel getRenderingPanel() { return drawPanel; }

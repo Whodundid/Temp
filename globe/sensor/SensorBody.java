@@ -6,9 +6,7 @@ import controller.globe.GlobeScene;
 public enum SensorBody {
 
     EARTH("Earth", GlobeScene.EARTH_RADIUS, 6371),
-    MOON("Moon", GlobeScene.MOON_RADIUS, 1737.4)
-
-    ;
+    MOON("Moon", GlobeScene.MOON_RADIUS, 1737.4);
 
     //========
     // Fields

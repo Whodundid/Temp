@@ -31,9 +31,7 @@ public class BezierLine {
     //==============
 
     public BezierLine(Point2D.Double... points) { this(0, 0, points); }
-
     public BezierLine(int x, int y) { this(x, y, new Point2D.Double[0]); }
-
     public BezierLine(int x, int y, Point2D.Double... points) {
         startX = x;
         startY = y;
@@ -46,11 +44,9 @@ public class BezierLine {
     //=========
 
     public void addPoint(double x, double y) { points.add(new Point2D.Double(x, y)); }
-
     public void addPoint(Point2D.Double p) { addPoint(p.x, p.y); }
 
     public List<Point2D.Double> generateCurvePoints() { return generateCurvePoints(20); }
-
     public List<Point2D.Double> generateCurvePoints(int steps) {
         if (steps < 1) throw new IllegalArgumentException("Positive step count required");
 
@@ -76,7 +72,6 @@ public class BezierLine {
     }
 
     public void draw(Graphics2D g) { draw(g, 20); }
-
     public void draw(Graphics2D graphics, int steps) {
         Graphics2D g = (Graphics2D) graphics.create();
         g.setStroke(new BasicStroke(lineWidth));
@@ -109,9 +104,7 @@ public class BezierLine {
     }
 
     public boolean areControlPointsDrawn() { return drawControlPoints; }
-
     public boolean areControlPointCoordinatesDrawn() { return drawControlPointCoordinates; }
-
     public boolean areStepDotsDrawn() { return drawStepDots; }
 
     //=========
@@ -130,11 +123,8 @@ public class BezierLine {
     }
 
     public float getLineWidth() { return lineWidth; }
-
     public boolean isLineDrawn() { return drawLine; }
-
     public int getStepDotSize() { return stepDotSize; }
-
     public Color getStepDotColor() { return stepDotColor; }
 
     //=========
@@ -142,9 +132,7 @@ public class BezierLine {
     //=========
 
     public void setDrawControlPoints(boolean v) { drawControlPoints = v; }
-
     public void setDrawControlPointCoordinates(boolean v) { drawControlPointCoordinates = v; }
-
     public void setDrawStepDots(boolean v) { drawStepDots = v; }
 
     public void setLineWidth(float width) {
@@ -154,10 +142,7 @@ public class BezierLine {
     }
 
     public void setLineDrawn(boolean v) { drawLine = v; }
-
     public void setStepDotSize(int size) { stepDotSize = Math.max(1, size); }
-
     public void setStepDotColor(Color color) { stepDotColor = color; }
 
 }
-

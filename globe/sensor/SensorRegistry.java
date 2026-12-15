@@ -137,6 +137,11 @@ public final class SensorRegistry {
             for (Entity line : lines) {
                 Entity copy = new Entity(name, line.model);
                 copy.position.set(center);
+                copy.property("Body", entry.body);
+                copy.property("Geometry", line.name);
+                copy.property("Azimuth (°)", entry.sample.azimuthDeg());
+                copy.property("Elevation (°)", entry.sample.elevationDeg());
+                copy.property("Range (km)", entry.minimumKm + " – " + entry.maximumKm);
                 frame.add(copy);
             }
         }
@@ -155,9 +160,9 @@ public final class SensorRegistry {
 
         if (count == 1) {
             legend = entries.values().iterator().next().view.legend();
-        } else {
-            legend = count
-                + " sensors  |  Cyan FOV 30 x 20°  |  Yellow boresight  |  Violet regard 360° / 10–90°";
+        }
+        else {
+            legend = count + " sensors  |  Cyan FOV 30 x 20°  |  Yellow boresight  |  Violet regard 360° / 10–90°";
         }
 
         return legend;
@@ -204,4 +209,3 @@ public final class SensorRegistry {
     public synchronized List<String> getNames() { return List.copyOf(entries.keySet()); }
 
 }
-

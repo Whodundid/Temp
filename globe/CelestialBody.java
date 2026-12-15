@@ -21,8 +21,9 @@ public final class CelestialBody implements FocusTarget {
     //==============
 
     public CelestialBody(String name, float radius, Vector3 position, BufferedImage texture) {
-        if (name == null || name.isBlank() || !Float.isFinite(radius) || radius <= 0)
+        if (name == null || name.isBlank() || !Float.isFinite(radius) || radius <= 0) {
             throw new IllegalArgumentException("A named body with a positive radius is required");
+        }
 
         this.name = name;
         this.radius = radius;
@@ -35,17 +36,10 @@ public final class CelestialBody implements FocusTarget {
     // Overrides
     //===========
 
-    @Override
-    public String getName() { return name; }
-
-    @Override
-    public float getFocusRadius() { return radius; }
-
-    @Override
-    public Vector3 getFocusPosition() { return new Vector3(entity.position); }
-
-    @Override
-    public String toString() { return name; }
+    @Override public String getName() { return name; }
+    @Override public float getFocusRadius() { return radius; }
+    @Override public Vector3 getFocusPosition() { return new Vector3(entity.position); }
+    @Override public String toString() { return name; }
 
     //=========
     // Getters
@@ -58,10 +52,9 @@ public final class CelestialBody implements FocusTarget {
     //=========
 
     public void setPosition(Vector3 position) {
-        if (
-            position == null || !Float.isFinite(position.x) || !Float.isFinite(position.y)
-                || !Float.isFinite(position.z)
-        ) throw new IllegalArgumentException("Finite body position required");
+        if (position == null || !Float.isFinite(position.x) || !Float.isFinite(position.y) || !Float.isFinite(position.z)) {
+            throw new IllegalArgumentException("Finite body position required");
+        }
 
         entity.position.set(position);
     }
@@ -73,4 +66,3 @@ public final class CelestialBody implements FocusTarget {
     }
 
 }
-

@@ -6,7 +6,7 @@ import java.util.Objects;
 import controller.globe.math.Vector3;
 
 /** One camera-facing marker per local sample. Sizes are full diameters in viewport pixels. */
-public final class Particles extends Model {
+public sealed class Particles extends Model permits Billboard {
 
     //==============================
     // Static Classes/Enums/Records
@@ -85,4 +85,3 @@ public final class Particles extends Model {
     }
 
 }
-

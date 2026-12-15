@@ -2,6 +2,7 @@ package controller.globe.models;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.util.List;
 
 import controller.globe.math.Vector2;
 import controller.globe.math.Vector3;
@@ -41,17 +42,12 @@ public class Cube extends Model {
     //==============
 
     public Cube() { this(1.0f, 1.0f, 1.0f, (Color) null, false); }
-
     public Cube(boolean drawOutline) { this(1.0f, 1.0f, 1.0f, (Color) null, drawOutline); }
-
     public Cube(Color color) { this(1.0f, 1.0f, 1.0f, color, false); }
-
     public Cube(Color color, boolean drawOutline) { this(1.0f, 1.0f, 1.0f, color, drawOutline); }
 
     public Cube(float w, float l, float h) { this(w, l, h, (Color) null, false); }
-
     public Cube(float w, float l, float h, Color color) { this(w, l, h, color, false); }
-
     public Cube(float w, float l, float h, Color color, boolean drawOutline) {
         this.width = w;
         this.length = l;
@@ -63,11 +59,8 @@ public class Cube extends Model {
     }
 
     public Cube(BufferedImage texture) { this(1.0f, 1.0f, 1.0f, texture, false); }
-
     public Cube(BufferedImage texture, boolean drawOutline) { this(1.0f, 1.0f, 1.0f, texture, drawOutline); }
-
     public Cube(float w, float l, float h, BufferedImage texture) { this(w, l, h, texture, false); }
-
     public Cube(float w, float l, float h, BufferedImage texture, boolean drawOutline) {
         this.width = w;
         this.length = l;
@@ -179,7 +172,8 @@ public class Cube extends Model {
             u2.color = color;
             l1.color = color;
             l2.color = color;
-        } else {
+        }
+        else {
             s1.color = Color.MAGENTA;
             s2.color = Color.MAGENTA;
             e1.color = Color.RED;
@@ -195,7 +189,7 @@ public class Cube extends Model {
             l2.color = Color.BLUE;
         }
 
-        triangles.addAll(java.util.List.of(l1, l2, n1, n2, e1, e2, s1, s2, w1, w2, u1, u2));
+        triangles.addAll(List.of(l1, l2, n1, n2, e1, e2, s1, s2, w1, w2, u1, u2));
 
         if (drawOutline) {
             outlineA = new Line3D(b1, b2, t2, t1);
@@ -214,7 +208,8 @@ public class Cube extends Model {
             outlineB.visible = drawOutline;
             outlineC.visible = drawOutline;
             outlineD.visible = drawOutline;
-        } else {
+        }
+        else {
             outlineA = null;
             outlineB = null;
             outlineC = null;

@@ -32,7 +32,6 @@ public class Matrix4 {
     //==============
 
     public Matrix4() { identity(); }
-
     public Matrix4(Matrix4 m) { set(m); }
 
     //===========
@@ -44,8 +43,9 @@ public class Matrix4 {
         StringBuilder b = new StringBuilder();
 
         for (int r = 0; r < 4; r++) {
-            for (int c = 0; c < 4; c++)
+            for (int c = 0; c < 4; c++) {
                 b.append(get(r, c)).append((c == 3) ? '\n' : ' ');
+            }
         }
 
         return b.toString();
@@ -110,9 +110,11 @@ public class Matrix4 {
     }
 
     public Matrix4 set(Matrix4 m) {
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++) {
+            for (int c = 0; c < 4; c++) {
                 set(r, c, m.get(r, c));
+            }
+        }
 
         return this;
     }
@@ -120,15 +122,17 @@ public class Matrix4 {
     public Matrix4 multiply(Matrix4 b) {
         Matrix4 out = new Matrix4();
 
-        for (int r = 0; r < 4; r++)
+        for (int r = 0; r < 4; r++) {
             for (int c = 0; c < 4; c++) {
                 double sum = 0;
 
-                for (int k = 0; k < 4; k++)
+                for (int k = 0; k < 4; k++) {
                     sum += (double) get(r, k) * b.get(k, c);
+                }
 
                 out.set(r, c, (float) sum);
             }
+        }
 
         return out;
     }
@@ -156,8 +160,9 @@ public class Matrix4 {
         double[][] a = new double[4][8];
 
         for (int r = 0; r < 4; r++) {
-            for (int c = 0; c < 4; c++)
+            for (int c = 0; c < 4; c++) {
                 a[r][c] = get(r, c);
+            }
 
             a[r][r + 4] = 1;
         }
@@ -165,10 +170,15 @@ public class Matrix4 {
         for (int c = 0; c < 4; c++) {
             int p = c;
 
-            for (int r = c + 1; r < 4; r++)
-                if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r;
+            for (int r = c + 1; r < 4; r++) {
+                if (Math.abs(a[r][c]) > Math.abs(a[p][c])) {
+                    p = r;
+                }
+            }
 
-            if (Math.abs(a[p][c]) < 1e-15) throw new IllegalArgumentException("Singular matrix");
+            if (Math.abs(a[p][c]) < 1e-15) {
+                throw new IllegalArgumentException("Singular matrix");
+            }
 
             double[] swap = a[c];
             a[c] = a[p];
@@ -176,49 +186,47 @@ public class Matrix4 {
 
             double d = a[c][c];
 
-            for (int j = 0; j < 8; j++)
+            for (int j = 0; j < 8; j++) {
                 a[c][j] /= d;
+            }
 
-            for (int r = 0; r < 4; r++)
+            for (int r = 0; r < 4; r++) {
                 if (r != c) {
                     double f = a[r][c];
 
-                    for (int j = 0; j < 8; j++)
+                    for (int j = 0; j < 8; j++) {
                         a[r][j] -= f * a[c][j];
+                    }
                 }
+            }
         }
 
         Matrix4 out = new Matrix4();
 
-        for (int r = 0; r < 4; r++)
-            for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++) {
+            for (int c = 0; c < 4; c++) {
                 out.set(r, c, (float) a[r][c + 4]);
+            }
+        }
 
         return out;
     }
 
     public Matrix4 scale(float s) { return scale(s, s, s); }
-
     public Matrix4 scale(Vector3 s) { return scale(s.x, s.y, s.z); }
-
     public Matrix4 scale(float x, float y, float z) { return set(multiply(makeScale(x, y, z))); }
 
     public Matrix4 translate(Vector3 p) { return translate(p.x, p.y, p.z); }
-
     public Matrix4 translate(float x, float y, float z) { return set(multiply(makeTranslation(x, y, z))); }
 
     public Matrix4 rotateX(float a) { return set(multiply(makeRotationX(a))); }
-
     public Matrix4 rotateY(float a) { return set(multiply(makeRotationY(a))); }
-
     public Matrix4 rotateZ(float a) { return set(multiply(makeRotationZ(a))); }
 
     public Matrix4 rotateXYZ(Vector3 v) { return rotateXYZ(v.x, v.y, v.z); }
-
     public Matrix4 rotateXYZ(float x, float y, float z) { return rotateX(x).rotateY(y).rotateZ(z); }
-
+    
     public Matrix4 rotateXYZ_Degrees(Vector3 v) { return rotateXYZ_Degrees(v.x, v.y, v.z); }
-
     public Matrix4 rotateXYZ_Degrees(float x, float y, float z) {
         return rotateXYZ((float) Math.toRadians(x), (float) Math.toRadians(y), (float) Math.toRadians(z));
     }
@@ -228,28 +236,23 @@ public class Matrix4 {
     //================
 
     public static Matrix4 makeIndentity() { return new Matrix4(); }
-
     public static Matrix4 makeIdentity() { return new Matrix4(); }
 
     public static Matrix4 makeTranslation(Vector3 p) { return makeTranslation(p.x, p.y, p.z); }
-
     public static Matrix4 makeTranslation(float x, float y, float z) {
         Matrix4 m = new Matrix4();
         m.m03 = x;
         m.m13 = y;
         m.m23 = z;
-
         return m;
     }
 
     public static Matrix4 makeScale(float s) { return makeScale(s, s, s); }
-
     public static Matrix4 makeScale(float x, float y, float z) {
         Matrix4 m = new Matrix4();
         m.m00 = x;
         m.m11 = y;
         m.m22 = z;
-
         return m;
     }
 
@@ -258,7 +261,6 @@ public class Matrix4 {
         m.m11 = m.m22 = (float) Math.cos(angle);
         m.m21 = (float) Math.sin(angle);
         m.m12 = -m.m21;
-
         return m;
     }
 
@@ -267,7 +269,6 @@ public class Matrix4 {
         m.m00 = m.m22 = (float) Math.cos(angle);
         m.m02 = (float) Math.sin(angle);
         m.m20 = -m.m02;
-
         return m;
     }
 
@@ -276,7 +277,6 @@ public class Matrix4 {
         m.m00 = m.m11 = (float) Math.cos(angle);
         m.m10 = (float) Math.sin(angle);
         m.m01 = -m.m10;
-
         return m;
     }
 
@@ -303,7 +303,6 @@ public class Matrix4 {
     }
 
     public static Matrix4 makeTransform(Entity e) { return composeTRS(e.position, e.rotation, e.scale); }
-
     public static Matrix4 makeTransform(Vector3 p, Vector3 r, Vector3 s) { return composeTRS(p, r, s); }
 
     public static Matrix4 composeTRS(Vector3 p, Vector3 r, Vector3 s) {
@@ -316,8 +315,9 @@ public class Matrix4 {
         if (f.len() == 0) throw new IllegalArgumentException("Eye and target coincide");
 
         Vector3 right = f.cross(up).normalize();
-        if (right.len() < 1e-6f)
+        if (right.len() < 1e-6f) {
             right = f.cross((Math.abs(f.y) < .9f) ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)).normalize();
+        }
 
         Vector3 u = right.cross(f);
         Matrix4 m = new Matrix4();
@@ -339,8 +339,9 @@ public class Matrix4 {
     }
 
     public static Matrix4 projection(float fov, float aspect, float near, float far) {
-        if (!(fov > 0 && fov < 180 && aspect > 0 && near > 0 && far > near))
+        if (!(fov > 0 && fov < 180 && aspect > 0 && near > 0 && far > near)) {
             throw new IllegalArgumentException("Invalid projection");
+        }
 
         Matrix4 m = new Matrix4();
         float f = (float) (1 / Math.tan(Math.toRadians(fov) / 2));
@@ -349,7 +350,6 @@ public class Matrix4 {
         m.m22 = -(far + near) / (far - near);
         m.m23 = -2 * far * near / (far - near);
         m.m32 = -1;
-
         m.m33 = 0;
 
         return m;
@@ -364,4 +364,3 @@ public class Matrix4 {
     }
 
 }
-

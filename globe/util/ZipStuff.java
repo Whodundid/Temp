@@ -7,12 +7,14 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+
 import javax.imageio.ImageIO;
 
 import controller.globe.models.Model;
@@ -32,9 +34,11 @@ public class ZipStuff {
     static Map<String, byte[]> readZipToMemory(InputStream input) throws IOException {
         Map<String, byte[]> map = new LinkedHashMap<>();
         long total = 0;
+        
         try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(input))) {
             ZipEntry e;
             byte[] buf = new byte[64 * 1024];
+            
             while ((e = zis.getNextEntry()) != null) {
                 if (e.isDirectory()) continue;
 
@@ -42,8 +46,9 @@ public class ZipStuff {
                 int r;
                 while ((r = zis.read(buf)) >= 0) {
                     total += r;
-                    if (baos.size() + (long) r > 256L * 1024 * 1024 || total > 512L * 1024 * 1024)
+                    if (baos.size() + (long) r > 256L * 1024 * 1024 || total > 512L * 1024 * 1024) {
                         throw new IOException("ZIP model exceeds memory budget");
+                    }
 
                     baos.write(buf, 0, r);
                 }
@@ -55,23 +60,22 @@ public class ZipStuff {
     }
 
     static String findFirstWithExtension(Set<String> keys, String extLower) {
-        for (String k : keys)
+        for (String k : keys) {
             if (k.endsWith(extLower)) return k;
+        }
 
         return null;
     }
 
     static String parentDir(String p) {
         int i = p.lastIndexOf('/');
-
         return (i >= 0) ? p.substring(0, i + 1) : "";
     }
 
     static String resolveZipPath(String baseDir, String rel) {
         String r = rel.replace('\\', '/').replaceAll("/+", "/");
         if (r.startsWith("/")) r = r.substring(1);
-
-        return normalizePath(java.nio.file.Path.of(baseDir).resolve(r).normalize().toString());
+        return normalizePath(Path.of(baseDir).resolve(r).normalize().toString());
     }
 
     static int ensureTextureFromMap(Model model, Map<String, byte[]> zip, String baseDir, String pathRel) {
@@ -86,7 +90,8 @@ public class ZipStuff {
             if (img == null) return -1;
 
             return model.ensureTexture(key, img);
-        } catch (IOException ignored) {
+        }
+        catch (IOException ignored) {
             return -1;
         }
     }
@@ -96,4 +101,3 @@ public class ZipStuff {
     }
 
 }
-

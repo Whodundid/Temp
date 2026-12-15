@@ -61,7 +61,6 @@ final class EarthFrameKey {
     @Override
     public boolean equals(Object other) {
         if (!(other instanceof EarthFrameKey key) || mesh != key.mesh) return false;
-
         return Arrays.equals(transforms, key.transforms) && Arrays.equals(appearance, key.appearance);
     }
 

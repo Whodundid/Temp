@@ -15,11 +15,9 @@ public class Vector2 {
     //==============
 
     public Vector2() { this(0.0f, 0.0f, 1.0f); }
-
     public Vector2(Vector2 v) { this(v.x, v.y, v.w); }
 
     public Vector2(float x, float y) { this(x, y, 1.0f); }
-
     public Vector2(float x, float y, float w) {
         this.x = x;
         this.y = y;
@@ -38,21 +36,16 @@ public class Vector2 {
     //=========
 
     public Vector2 add(Vector2 v) { return new Vector2(x + v.x, y + v.y); }
-
     public Vector2 sub(Vector2 v) { return new Vector2(x - v.x, y - v.y); }
-
     public Vector2 mul(float s) { return new Vector2(x * s, y * s); }
-
     public Vector2 div(float s) { return new Vector2(x / s, y / s); }
 
     public Vector2 norm() {
         float l = len();
-
         return (l > 0 && Float.isFinite(l)) ? new Vector2(x / l, y / l) : new Vector2();
     }
 
     public float dot(Vector2 v) { return x * v.x + y * v.y; }
-
     public float len() { return (float) Math.sqrt(dot(this)); }
 
     public void set(Vector2 t) {
@@ -84,4 +77,3 @@ public class Vector2 {
     }
 
 }
-

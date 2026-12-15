@@ -46,7 +46,9 @@ public class Camera {
     // Constructors
     //==============
 
-    public Camera() { home(); }
+    public Camera() {
+        home();
+    }
 
     //=========
     // Methods
@@ -82,7 +84,8 @@ public class Camera {
         if (!free) {
             position.set(position.add(delta));
             if (surfaceView) surfacePivot = surfacePivot.add(delta);
-        } else {
+        }
+        else {
             // an animated focus body may move into a stationary free camera. Keep its clearance.
             Vector3 relative = position.sub(center);
             double range = length(relative);
@@ -98,7 +101,7 @@ public class Camera {
         free = false;
         surfaceView = false;
         viewRollDegrees = 0;
-        position.set(center.x, (float) (center.y + radius * .65), (float) (center.z + radius * 2.8));
+        position.set(center.x, (float) (center.y + radius * 0.65), (float) (center.z + radius * 2.8));
         syncLockedPose();
     }
 
@@ -196,10 +199,8 @@ public class Camera {
         else {
             // at nadir there is no position-derived heading. Preserve the camera's existing heading,
             // removing only its separately stored roll so that roll is not applied a second time.
-            Vector3 unrolledUp = Quaternion.fromAxisAngle(forward, (float) Math.toRadians(-viewRollDegrees))
-                .rotate(getUp());
-            surfaceAway = unrolledUp.mul(-1).sub(surfaceNormal.mul((float) -dot(unrolledUp, surfaceNormal)))
-                .normalize();
+            Vector3 unrolledUp = Quaternion.fromAxisAngle(forward, (float) Math.toRadians(-viewRollDegrees)).rotate(getUp());
+            surfaceAway = unrolledUp.mul(-1).sub(surfaceNormal.mul((float) -dot(unrolledUp, surfaceNormal))).normalize();
             if (length(surfaceAway) < 1e-6) surfaceAway = surfaceNormal.cross(getRight()).mul(-1).normalize();
         }
 
@@ -277,16 +278,14 @@ public class Camera {
         double a = dot(delta, delta), b = dot(start, delta);
         if (a < 1e-20) return;
 
-        double minimum = getMinimumDistance(), c = Math.max(0, dot(start, start) - minimum * minimum),
-            disc = b * b - a * c;
+        double minimum = getMinimumDistance(), c = Math.max(0, dot(start, start) - minimum * minimum), disc = b * b - a * c;
         Vector3 end = start.add(delta);
 
         if (b < 0 && disc >= 0) {
             double t = (-b - Math.sqrt(disc)) / a;
 
             if (t >= 0 && t <= 1) {
-                Vector3 hit = start.add(delta.mul((float) t)), normal = hit.normalize(),
-                    rest = delta.mul((float) (1 - t));
+                Vector3 hit = start.add(delta.mul((float) t)), normal = hit.normalize(), rest = delta.mul((float) (1 - t));
                 rest = rest.sub(normal.mul((float) Math.min(0, dot(rest, normal))));
                 end = hit.add(rest);
             }

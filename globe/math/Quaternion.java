@@ -42,7 +42,6 @@ public class Quaternion {
     //==============
 
     public Quaternion() { this(0, 0, 0, 1); }
-
     public Quaternion(float x, float y, float z, float w) {
         this.x = x;
         this.y = y;
@@ -157,19 +156,22 @@ public class Quaternion {
             x = (m21 - m12) / s;
             y = (m02 - m20) / s;
             z = (m10 - m01) / s;
-        } else if (m00 > m11 && m00 > m22) {
+        }
+        else if (m00 > m11 && m00 > m22) {
             float s = (float) Math.sqrt(1f + m00 - m11 - m22) * 2f;
             w = (m21 - m12) / s;
             x = 0.25f * s;
             y = (m01 + m10) / s;
             z = (m02 + m20) / s;
-        } else if (m11 > m22) {
+        }
+        else if (m11 > m22) {
             float s = (float) Math.sqrt(1f + m11 - m00 - m22) * 2f;
             w = (m02 - m20) / s;
             x = (m01 + m10) / s;
             y = 0.25f * s;
             z = (m12 + m21) / s;
-        } else {
+        }
+        else {
             float s = (float) Math.sqrt(1f + m22 - m00 - m11) * 2f;
             w = (m10 - m01) / s;
             x = (m02 + m20) / s;
@@ -216,4 +218,3 @@ public class Quaternion {
     }
 
 }
-

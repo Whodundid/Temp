@@ -60,24 +60,27 @@ public class ObjStuff {
     static ObjData parseObj(String text, boolean flipV) throws IOException {
         ObjData d = new ObjData();
         String currentMtl = null;
+        
         try (var br = new BufferedReader(new StringReader(text))) {
             for (String raw; (raw = br.readLine()) != null;) {
                 int h = raw.indexOf('#');
                 String line = ((h >= 0) ? raw.substring(0, h) : raw).trim();
-                if (line.isEmpty()) continue;
+                
+                if (line.isEmpty()) {
+                    continue;
+                }
 
                 String[] tok = line.split("\\s+");
                 switch (tok[0]) {
                     case "v":
-                        if (
-                            tok.length >= 4
-                        ) d.pos.add(
-                            new Vector3(
+                        if (tok.length >= 4) {
+                            d.pos.add(new Vector3(
                                 Float.parseFloat(tok[1]),
                                 Float.parseFloat(tok[2]),
-                                Float.parseFloat(tok[3])
-                            )
-                        );
+                                Float.parseFloat(
+                                tok[3])
+                            ));
+                        }
                         break;
                     case "vt":
                         if (tok.length >= 3) {
@@ -88,35 +91,36 @@ public class ObjStuff {
                         }
                         break;
                     case "vn":
-                        if (
-                            tok.length >= 4
-                        ) d.nor.add(
-                            new Vector3(
+                        if (tok.length >= 4) {
+                            d.nor.add(new Vector3(
                                 Float.parseFloat(tok[1]),
                                 Float.parseFloat(tok[2]),
                                 Float.parseFloat(tok[3])
-                            )
-                        );
+                            ));
+                        }
                         break;
                     case "usemtl":
                         currentMtl = (tok.length >= 2) ? tok[1] : null;
                         break;
                     case "mtllib":
-                        for (int i = 1; i < tok.length; i++)
+                        for (int i = 1; i < tok.length; i++) {
                             d.mtlFiles.add(tok[i]);
+                        }
                         break;
                     case "f":
                         if (tok.length < 4) break;
+                        
                         Face f = new Face();
                         f.materialName = currentMtl;
+                        
                         for (int i = 1; i < tok.length; i++) {
                             FaceRef ref = parseRef(tok[i]);
                             ref.v = resolve(ref.v, d.pos.size()) + 1;
                             if (ref.vt != Integer.MIN_VALUE) ref.vt = resolve(ref.vt, d.uv.size()) + 1;
                             if (ref.vn != Integer.MIN_VALUE) ref.vn = resolve(ref.vn, d.nor.size()) + 1;
-
                             f.refs.add(ref);
                         }
+                        
                         d.faces.add(f);
                         break;
                 }
@@ -141,7 +145,8 @@ public class ObjStuff {
 
         if (s2 < 0) {
             r.vt = parseI(safeSub(token, s1 + 1));
-        } else {
+        }
+        else {
             String mid = token.substring(s1 + 1, s2);
             r.vt = (mid.isEmpty()) ? Integer.MIN_VALUE : parseI(mid);
             r.vn = parseI(safeSub(token, s2 + 1));
@@ -150,22 +155,28 @@ public class ObjStuff {
         return r;
     }
 
-    static String safeSub(String s, int start) { return (start < s.length()) ? s.substring(start) : ""; }
+    static String safeSub(String s, int start) {
+        return (start < s.length()) ? s.substring(start) : "";
+    }
 
     static int parseI(String s) {
         try {
             return Integer.parseInt(s);
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             throw new IllegalArgumentException("Invalid OBJ index: " + s, e);
         }
     }
 
     static int resolve(int idxObj, int size) {
-        if (idxObj == Integer.MIN_VALUE || idxObj == 0)
+        if (idxObj == Integer.MIN_VALUE || idxObj == 0) {
             throw new IllegalArgumentException("Missing or zero OBJ vertex index");
+        }
 
         int idx = (idxObj > 0) ? (idxObj - 1) : (size + idxObj);
-        if (idx < 0 || idx >= size) throw new IllegalArgumentException("OBJ index out of range");
+        if (idx < 0 || idx >= size) {
+            throw new IllegalArgumentException("OBJ index out of range");
+        }
 
         return idx;
     }
@@ -183,4 +194,3 @@ public class ObjStuff {
     }
 
 }
-

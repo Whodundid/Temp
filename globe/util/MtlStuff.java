@@ -39,11 +39,15 @@ public class MtlStuff {
     static Map<String, MtlMat> parseMtl(String text) throws IOException {
         var out = new LinkedHashMap<String, MtlMat>();
         MtlMat cur = null;
+        
         try (var br = new BufferedReader(new StringReader(text))) {
             for (String raw; (raw = br.readLine()) != null;) {
                 int h = raw.indexOf('#');
                 String line = ((h >= 0) ? raw.substring(0, h) : raw).trim();
-                if (line.isEmpty()) continue;
+                
+                if (line.isEmpty()) {
+                    continue;
+                }
 
                 String[] tok = line.split("\\s+");
                 switch (tok[0]) {
@@ -130,4 +134,3 @@ public class MtlStuff {
     }
 
 }
-

@@ -35,8 +35,9 @@ public final class TextureLoader {
     /** The window and smoke renderer share the same Earth selection, including portable JARs. */
     public static BufferedImage earth() throws IOException {
         int limit = Integer.getInteger("globe.textureSize", DEFAULT_EARTH_TEXTURE_SIZE);
-        if (limit < 1 || limit > 21600)
+        if (limit < 1 || limit > 21600) {
             throw new IllegalArgumentException("globe.textureSize must be between 1 and 21600");
+        }
 
         for (String resource : new String[] { EARTH_PREPARED, EARTH_SOURCE, EARTH_SMALL }) {
             try {
@@ -49,7 +50,8 @@ public final class TextureLoader {
 
                     return image;
                 }
-            } catch (IOException failure) {
+            }
+            catch (IOException failure) {
                 System.err.println("Cannot read Earth texture " + resource + ": " + failure.getMessage());
             }
         }
@@ -60,8 +62,7 @@ public final class TextureLoader {
     }
 
     public static BufferedImage resource(String name, int maximumDimension) throws IOException {
-        try (InputStream input = TextureLoader.class
-            .getResourceAsStream((name.startsWith("/")) ? name : "/" + name)) {
+        try (InputStream input = TextureLoader.class.getResourceAsStream((name.startsWith("/")) ? name : "/" + name)) {
             return (input == null) ? null : read(input, maximumDimension);
         }
     }
@@ -71,7 +72,10 @@ public final class TextureLoader {
 
         try (var stream = new MemoryCacheImageInputStream(source)) {
             var readers = ImageIO.getImageReaders(stream);
-            if (!readers.hasNext()) throw new IOException("Unsupported image format");
+            
+            if (!readers.hasNext()) {
+                throw new IOException("Unsupported image format");
+            }
 
             ImageReader reader = readers.next();
             try {
@@ -83,7 +87,8 @@ public final class TextureLoader {
                 params.setSourceSubsampling(step, step, 0, 0);
 
                 return reader.read(0, params);
-            } finally {
+            }
+            finally {
                 reader.dispose();
             }
         }
@@ -98,7 +103,6 @@ public final class TextureLoader {
         g.fillRect(0, 0, w, h);
         g.setColor(new Color(92, 142, 108));
         g.fillOval(90, 78, 225, 145);
-
         g.fillOval(226, 206, 95, 211);
         g.fillOval(460, 170, 124, 230);
         g.fillOval(465, 72, 378, 140);
@@ -109,11 +113,13 @@ public final class TextureLoader {
 
         g.setColor(new Color(190, 221, 228, 100));
 
-        for (int lon = 0; lon <= 360; lon += 15)
+        for (int lon = 0; lon <= 360; lon += 15) {
             g.drawLine(lon * w / 360, 0, lon * w / 360, h);
+        }
 
-        for (int lat = 0; lat <= 180; lat += 15)
+        for (int lat = 0; lat <= 180; lat += 15) {
             g.drawLine(0, lat * h / 180, w, lat * h / 180);
+        }
 
         g.setColor(new Color(231, 195, 112));
         g.drawLine(w / 2, 0, w / 2, h);
@@ -147,4 +153,3 @@ public final class TextureLoader {
     }
 
 }
-

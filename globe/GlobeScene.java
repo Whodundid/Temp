@@ -60,14 +60,13 @@ public final class GlobeScene {
     }
 
     public void advance(double seconds) {
-        if (!Double.isFinite(seconds) || seconds < 0)
+        if (!Double.isFinite(seconds) || seconds < 0) {
             throw new IllegalArgumentException("Finite nonnegative time required");
-        if (
-            orbitEnabled
-        ) phase = Math.IEEEremainder(
-            phase + 2 * Math.PI * (seconds % MOON_ORBIT_PERIOD_SECONDS) / MOON_ORBIT_PERIOD_SECONDS,
-            2 * Math.PI
-        );
+        }
+        
+        if (orbitEnabled) {
+            phase = Math.IEEEremainder(phase + 2 * Math.PI * (seconds % MOON_ORBIT_PERIOD_SECONDS) / MOON_ORBIT_PERIOD_SECONDS, 2 * Math.PI);
+        }
 
         updateMoonPosition();
     }
@@ -77,11 +76,10 @@ public final class GlobeScene {
     //==================
 
     private void updateMoonPosition() {
-        Vector3 offset = new Vector3(
-            (float) (MOON_ORBIT_RADIUS * Math.cos(phase)),
-            0,
-            (float) (MOON_ORBIT_RADIUS * Math.sin(phase))
-        );
+        float x = (float) (MOON_ORBIT_RADIUS * Math.cos(phase));
+        float y = 0.0f;
+        float z = (float) (MOON_ORBIT_RADIUS * Math.sin(phase));
+        Vector3 offset = new Vector3(x, y, z);
         moon.setPosition(earth.getFocusPosition().add(offset));
     }
 
@@ -90,11 +88,8 @@ public final class GlobeScene {
     //=========
 
     public List<CelestialBody> getBodies() { return bodies; }
-
     public CelestialBody getEarth() { return earth; }
-
     public CelestialBody getMoon() { return moon; }
-
     public boolean isOrbitEnabled() { return orbitEnabled; }
 
     //=========
@@ -104,4 +99,3 @@ public final class GlobeScene {
     public void setOrbitEnabled(boolean enabled) { orbitEnabled = enabled; }
 
 }
-

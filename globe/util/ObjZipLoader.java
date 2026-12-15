@@ -21,7 +21,6 @@ public class ObjZipLoader {
     //================
 
     public static Model loadModelFromZip(String fileName) { return loadModelFromZip(fileName, null, true); }
-
     public static Model loadModelFromZip(String fileName, boolean flipV) {
         return loadModelFromZip(fileName, null, flipV);
     }
@@ -32,7 +31,8 @@ public class ObjZipLoader {
             if (input == null) throw new IOException("Missing ZIP resource: " + fileName);
 
             return loadEntries(ZipStuff.readZipToMemory(input), objFileName, flipV);
-        } catch (IOException e) {
+        }
+        catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
@@ -40,7 +40,8 @@ public class ObjZipLoader {
     public static Model loadModelFromZip(File zipFile, String objPathOrNull, boolean flipV) {
         try {
             return loadEntries(ZipStuff.readZipToMemory(zipFile), objPathOrNull, flipV);
-        } catch (IOException e) {
+        }
+        catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
@@ -56,8 +57,10 @@ public class ObjZipLoader {
                 ? ZipStuff.normalizePath(objPathOrNull)
                 : ZipStuff.findFirstWithExtension(zipMap.keySet(), ".obj")
             ;
-            if (objKey == null || !zipMap.containsKey(objKey))
+            
+            if (objKey == null || !zipMap.containsKey(objKey)) {
                 throw new IOException("Missing OBJ entry in ZIP: " + objKey);
+            }
 
             // parse OBJ (positions, uvs, normals, faces, mtllib/usemtl)
             var objData = ObjStuff.parseObj(new String(zipMap.get(objKey), StandardCharsets.UTF_8), flipV);
@@ -88,7 +91,6 @@ public class ObjZipLoader {
                     mm.illum = m.illum;
                     mm.Ka_r = m.Ka[0];
                     mm.Ka_g = m.Ka[1];
-
                     mm.Ka_b = m.Ka[2];
                     mm.Kd_r = m.Kd[0];
                     mm.Kd_g = m.Kd[1];
@@ -126,10 +128,7 @@ public class ObjZipLoader {
                     // attach diffuse texture if the active material has one
                     BufferedImage diffuse = null;
 
-                    if (
-                        material != null && material.mapKdTexIndex >= 0
-                            && material.mapKdTexIndex < model.textures.size()
-                    ){
+                    if (material != null && material.mapKdTexIndex >= 0 && material.mapKdTexIndex < model.textures.size()) {
                         diffuse = model.textures.get(material.mapKdTexIndex).image; // or however you store it
                     }
 
@@ -142,7 +141,8 @@ public class ObjZipLoader {
                         int b = Math.round(Math.max(0, Math.min(1, material.Kd_b)) * 255f);
                         int a = Math.round(Math.max(0, Math.min(1, material.d)) * 255f); // opacity if you care; otherwise 255
                         t.color = new Color(r, g, b, a);
-                    } else {
+                    }
+                    else {
                         t.color = Color.WHITE;
                     }
 
@@ -155,10 +155,10 @@ public class ObjZipLoader {
             model.syncTriMaterial();
 
             return model;
-        } catch (Exception ex) {
+        }
+        catch (Exception ex) {
             throw new IllegalArgumentException("Cannot load ZIP model: " + ex.getMessage(), ex);
         }
     }
 
 }
-

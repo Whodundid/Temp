@@ -2,10 +2,14 @@ package controller.globe;
 
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.Window;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,12 +21,17 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 import controller.globe.input.MouseLookController;
+import controller.globe.math.Vector3;
+import controller.globe.models.Billboard;
+import controller.globe.models.Line3D;
+import controller.globe.models.Particles;
 import controller.globe.sensor.SensorRegistry;
 import controller.globe.sensor.SensorView;
+import controller.globe.track.TrackRegistry;
 
 /**
  * Input/simulation on Swing's EDT; one worker owns rendering and a
- * reusable pair of framebuffers.
+ * reusable pair of frame buffers.
  */
 @SuppressWarnings("serial")
 public class RenderingPanel extends JPanel {
@@ -34,9 +43,13 @@ public class RenderingPanel extends JPanel {
     private final Camera camera = new Camera();
     private final PerspectiveRenderer renderer = new PerspectiveRenderer(960, 640);
     private final List<Entity> entities = new ArrayList<>();
+    private final List<Entity> markers = new ArrayList<>();
     private final MouseLookController input;
     private final Timer timer;
     private ExecutorService worker;
+    private EntityHits visibleHits = new EntityHits();
+    private EntityHits spareHits = new EntityHits();
+    private Point pointer;
     private BufferedImage front;
     private BufferedImage spare;
     private boolean lightingEnabled = true;
@@ -49,6 +62,7 @@ public class RenderingPanel extends JPanel {
     private BufferedImage moonTexture;
     private GlobeScene scene;
     private final SensorRegistry sensors = new SensorRegistry();
+    private final TrackRegistry tracks = new TrackRegistry();
     private List<Entity> sensorLines = List.of();
     private FocusTarget focusTarget;
     
@@ -60,6 +74,7 @@ public class RenderingPanel extends JPanel {
         setPreferredSize(new Dimension(width, height));
         setBackground(Color.BLACK);
         renderer.setEarthCaching(true);
+        
         input = new MouseLookController(this, camera, () -> {
             showHelp = !showHelp;
             repaint();
@@ -68,8 +83,18 @@ public class RenderingPanel extends JPanel {
             if (w != null) w.dispose();
         });
         input.attach();
+
+        MouseAdapter hover = new MouseAdapter() {
+            @Override public void mouseMoved(MouseEvent event) { pointer = event.getPoint(); }
+            @Override public void mousePressed(MouseEvent event) { pointer = null; }
+            @Override public void mouseExited(MouseEvent event) { pointer = null; }
+        };
+        addMouseListener(hover);
+        addMouseMotionListener(hover);
+        
         timer = new Timer(16, e -> tick());
         timer.setCoalesce(true);
+        
         setup();
     }
     
@@ -83,7 +108,6 @@ public class RenderingPanel extends JPanel {
         worker = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "globe-software-renderer");
             t.setDaemon(true);
-            
             return t;
         });
         previousTime = System.nanoTime();
@@ -122,6 +146,11 @@ public class RenderingPanel extends JPanel {
             g.drawString(error, 28, 115);
         }
         
+        if (pointer != null) {
+            Entity hovered = visibleHits.pick(pointer.x, pointer.y, getWidth(), getHeight(), 4);
+            if (hovered != null) drawEntityInfo(g, hovered);
+        }
+
         g.dispose();
     }
     
@@ -146,6 +175,7 @@ public class RenderingPanel extends JPanel {
             entities.add(body.getEntity());
         }
         
+        entities.addAll(markers);
         focusBody(("Moon".equals(focusedName)) ? "Moon" : "Earth");
         repaint();
     }
@@ -155,8 +185,7 @@ public class RenderingPanel extends JPanel {
     }
     
     /**
-     * Public extension point for a future spacecraft target. Call on the
-     * EDT.
+     * Public extension point for a future spacecraft target. Call on the EDT.
      */
     public void focusOn(FocusTarget target) {
         camera.focusOn(target);
@@ -183,11 +212,74 @@ public class RenderingPanel extends JPanel {
     public void addEntity(Entity entity) {
         entities.add(entity);
     }
+
+    public Entity addDot(String name, Vector3 position, Particles.Shape shape, int size, Color color) {
+        Particles dot = Particles.dot(shape, size, color);
+        return addMarker(name, position, dot);
+    }
+
+    public Entity addBillboard(String name, Vector3 position, int width, int height, Color color) {
+        return addMarker(name, position, new Billboard(width, height, color));
+    }
+    public Entity addBillboard(String name, Vector3 position, int width, int height, BufferedImage image) {
+        return addMarker(name, position, new Billboard(width, height, image));
+    }
+
+    public boolean removeMarker(Entity marker) {
+        if (!markers.remove(marker)) return false;
+        return entities.remove(marker);
+    }
     
     //==================
     // Internal Methods
     //==================
     
+    private Entity addMarker(String name, Vector3 position, Particles model) {
+        boolean valid = Float.isFinite(position.x) && Float.isFinite(position.y) && Float.isFinite(position.z);
+        if (!valid) throw new IllegalArgumentException("Enter finite world coordinates");
+
+        Entity marker = new Entity(name, model);
+        marker.position.set(position.x, position.y, position.z);
+        markers.add(marker);
+        entities.add(marker);
+        return marker;
+    }
+
+    private void drawEntityInfo(Graphics2D graphics, Entity entity) {
+        List<String> rows = new ArrayList<>();
+        boolean named = entity.name != null && !entity.name.isBlank();
+        String fallback = (entity.model instanceof Line3D) ? "Line" : "Entity";
+        rows.add((named) ? entity.name : fallback);
+
+        if (entity.properties != null) {
+            entity.properties.forEach((key, value) -> rows.add(key + "  " + value));
+        }
+
+        graphics.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        var metrics = graphics.getFontMetrics();
+        int rowHeight = metrics.getHeight();
+        int widest = rows.stream().mapToInt(metrics::stringWidth).max().orElse(0);
+        int w = Math.min(getWidth(), widest + 24);
+        int h = Math.min(getHeight(), rows.size() * rowHeight + 16);
+
+        int x = pointer.x + 15;
+        int y = pointer.y + 18;
+        if (x + w > getWidth()) x = Math.max(0, pointer.x - w - 12);
+        if (y + h > getHeight()) y = Math.max(0, pointer.y - h - 12);
+
+        graphics.setColor(new Color(12, 20, 32, 235));
+        graphics.fillRoundRect(x, y, w, h, 12, 12);
+        graphics.clipRect(x, y, w, h);
+
+        int baseline = y + 8 + metrics.getAscent();
+        graphics.setColor(new Color(121, 218, 255));
+        for (String row : rows) {
+            graphics.drawString(row, x + 12, baseline);
+            graphics.setColor(Color.WHITE);
+            baseline += rowHeight;
+        }
+    }
+
     private void tick() {
         long now = System.nanoTime();
         double seconds = (now - previousTime) / 1e9;
@@ -209,11 +301,13 @@ public class RenderingPanel extends JPanel {
             copy.scale.set(live.scale);
             copy.hidden = live.hidden;
             copy.copyMapSettings(live);
+            if (live.properties != null) copy.properties.putAll(live.properties);
             frame.add(copy);
         }
 
         frame.addAll(sensorLines);
         sensors.appendTo(frame, scene);
+        tracks.appendTo(frame);
         return frame;
     }
 
@@ -237,17 +331,21 @@ public class RenderingPanel extends JPanel {
         int viewportWidth = getWidth(), viewportHeight = getHeight();
         long requestedGeneration = generation;
         boolean frameLighting = lightingEnabled;
+        EntityHits nextHits = spareHits;
 
         
         worker.execute(() -> {
             try {
                 renderer.setLightingEnabled(frameLighting);
-                renderer.render(snapshot, scene, next, viewportWidth, viewportHeight, true, false);
+                renderer.render(snapshot, scene, next, viewportWidth, viewportHeight, true, false, nextHits);
                 
                 SwingUtilities.invokeLater(() -> {
                     if (requestedGeneration == generation) {
                         spare = front;
                         front = next;
+                        // publish the image and its hit map together on the event thread
+                        spareHits = visibleHits;
+                        visibleHits = nextHits;
                     }
                     else spare = next;
                     
@@ -273,6 +371,8 @@ public class RenderingPanel extends JPanel {
     public boolean isLightingEnabled() { return lightingEnabled; }
     public GlobeScene getScene() { return scene; }
     public FocusTarget getFocusTarget() { return focusTarget; }
+    public List<Entity> getMarkers() { return List.copyOf(markers); }
+    public TrackRegistry getTracks() { return tracks; }
     public SensorRegistry getSensors() { return sensors; }
     public Camera getCamera() { return camera; }
     public MouseLookController getInputController() { return input; }

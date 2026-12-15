@@ -30,7 +30,6 @@ public class Material {
     //==============
 
     public Material() {}
-
     public Material(String name) { this.name = name; }
 
     //=========
@@ -45,7 +44,6 @@ public class Material {
         m.Ka_r = Ka_r;
         m.Ka_g = Ka_g;
         m.Ka_b = Ka_b;
-
         m.Kd_r = Kd_r;
         m.Kd_g = Kd_g;
         m.Kd_b = Kd_b;
@@ -53,13 +51,10 @@ public class Material {
         m.Ks_g = Ks_g;
         m.Ks_b = Ks_b;
         m.mapKdTexIndex = mapKdTexIndex;
-
         m.mapKsTexIndex = mapKsTexIndex;
         m.mapDTexIndex = mapDTexIndex;
         m.mapBumpTexIndex = mapBumpTexIndex;
-
         return m;
     }
 
 }
-

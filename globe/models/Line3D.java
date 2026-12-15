@@ -14,6 +14,7 @@ public class Line3D extends Model {
     public int lineWidth = 1;
     public boolean antiAlias;
     public boolean drawDots;
+    public int dotSize = 5;
     public boolean drawLine = true;
 
     //==============
@@ -46,6 +47,7 @@ public class Line3D extends Model {
         out.lineWidth = lineWidth;
         out.antiAlias = antiAlias;
         out.drawDots = drawDots;
+        out.dotSize = dotSize;
         out.drawLine = drawLine;
 
         return out;
