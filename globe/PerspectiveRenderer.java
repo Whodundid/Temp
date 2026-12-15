@@ -5,153 +5,684 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import controller.globe.math.Matrix4;
 import controller.globe.math.Vector3;
+import controller.globe.math.Vertex;
 import controller.globe.models.Line3D;
 import controller.globe.models.Model;
+import controller.globe.models.Particles;
 import controller.globe.models.Triangle;
-import eutil.colors.EColors;
-import eutil.datatypes.boxes.Box2;
-import eutil.datatypes.boxes.BoxList;
-import eutil.datatypes.util.EList;
-import eutil.math.ENumUtil;
+import controller.globe.models.Sphere;
 
+/**
+ * CPU triangle pipeline: object -> world -> view -> homogeneous clip ->
+ * screen -> depth-tested pixels. Column vectors, right-handed coordinates,
+ * -Z forward, clip volume -w <= x,y,z <= w. Owned by one render thread. No
+ * mesh mutation, pixel objects, or per-frame image allocation.
+ */
 public class PerspectiveRenderer {
+    
+    //==============================
+    // Static Classes/Enums/Records
+    //==============================
+    
+    private record DrawCall(
+        Model model,
+        Triangle triangle,
+        Matrix4 transform,
+        Matrix4 normalTransform,
+        Matrix4 mvp,
+        TextureData texture,
+        double distance,
+        Vector3 center
+    ){}
+    
+    private static final class TextureData {
+        
+        //========
+        // Fields
+        //========
+        
+        final int width;
+        final int height;
+        final int[] pixels;
+        final boolean alpha;
+        
+        //==============
+        // Constructors
+        //==============
+        
+        TextureData(BufferedImage image) {
+            width = image.getWidth();
+            height = image.getHeight();
+            pixels = image.getRGB(0, 0, width, height, null, 0, width);
+            
+            boolean found = false;
+            
+            for (int pixel : pixels) {
+                if ((pixel >>> 24) != 255) {
+                    found = true;
+                    break;
+                }
+            }
+            
+            alpha = found;
+        }
+        
+        //=========
+        // Methods
+        //=========
+        
+        int sample(double u, double v) {
+            u = u - Math.floor(u);
+            
+            int x = Math.min(width - 1, (int) (u * width)), y = Math.max(0, Math.min(height - 1, (int) (v * height)));
+            
+            return pixels[y * width + x];
+        }
+        
+    }
     
     //========
     // Fields
     //========
     
-    private int currentWidth;
-    private int currentHeight;
-    private int canvasWidth;
-    private int canvasHeight;
-    private float[] zBuffer;
-    private Matrix4 projection;
-    private Matrix4 view;
-    private float lightDegrees = 0.0f;
+    private boolean cacheEarth;
+    private EarthFrameKey previousEarth;
+    private int[] earthPixels;
+    private float[] earthDepth;
+    private boolean earthReady;
+    private int width;
+    private int height;
+    private int[] pixels;
+    private float[] depth;
+    private CountryBorders borders;
+    private int borderFace = -1;
+    private float fov = 45;
+    private float near = .005f;
+    private float far = 1000;
+    private boolean lightingEnabled = true;
+    private float lightDegrees;
+    private Vector3 light = new Vector3(-.5f, .7f, 1).normalize();
+    private Matrix4 projection = new Matrix4();
+    private Matrix4 view = new Matrix4();
+    private Matrix4 viewProjection;
+    private final double[][] clipA = new double[16][7];
+    private final double[][] clipB = new double[16][7];
+    private final double[][] screen = new double[3][7];
+    private final double[][] world = new double[3][3];
+    private final List<DrawCall> translucent = new ArrayList<>();
+    private final Map<BufferedImage, TextureData> textures = new WeakHashMap<>();
+    private BufferedImage supersampled;
+    private boolean blend;
+    private double pixelScale;
+    public long trianglesDrawn;
+    public long pixelsDrawn;
     
-    private Vector3 cameraUpDefault = new Vector3(0, 1, 0);
-    private Vector3 cameraFrontDefault = new Vector3(0, 0, 1);
-    private Vector3 cameraUp = new Vector3(cameraUpDefault);
-    private Vector3 cameraFront = new Vector3(cameraFrontDefault);
-    
-    private Vector3 nearPlane = new Vector3(0.0f, 0.0f, 0.003f);
-    private final Vector3 nearNorm = new Vector3(0.0f, 0.0f, 1.0f);
-    private Vector3 offsetView = new Vector3(1.0f, 1.0f, 0.0f);
-    
-    private final Vector3 top = new Vector3(0.0f, 0.0f, 0.0f);
-    private final Vector3 left = new Vector3(0.0f, 0.0f, 0.0f);
-    private final Vector3 bot = new Vector3();
-    private final Vector3 right = new Vector3();
-    private final Vector3 topNormal = new Vector3(0.0f, 1.0f, 0.0f);
-    private final Vector3 botNormal = new Vector3(0.0f, -1.0f, 0.0f);
-    private final Vector3 leftNormal = new Vector3(1.0f, 0.0f, 0.0f);
-    private final Vector3 rightNormal = new Vector3(-1.0f, 0.0f, 0.0f);
-    
-    private float nearPlaneDist = 0.01f;
-    private float farPlaneDist = 1000.0f;
-    private float fov = 70.0f;
-    
-    private Vector3 lightDirection;
-    private boolean enableBlend;
-    /** Super-Sample Anti-Aliasing --> Render at 2x canvas size and downscale to canvas. */
-    private boolean useSSAA = false;
-    private int[] pixelBuffer;    
     //==============
     // Constructors
     //==============
     
-    public PerspectiveRenderer(int screenWidth, int screenHeight) {
-        currentWidth = screenWidth;
-        currentHeight = screenHeight;
-    }    
+    public PerspectiveRenderer(int width, int height) {
+        onScreenResized(width, height);
+    }
+    
     //=========
     // Methods
     //=========
     
-    /**
-     * Renders the given entities with the given camera position onto the
-     * given graphics context.
-     * 
-     * @param camera   The camera to render against
-     * @param entities The entities to render
-     * @param canvas   The graphics context to draw to
-     */
-    public void render(Camera camera, EList<Entity> entities, BufferedImage canvas, int screenWidth, int screenHeight, boolean enableBlend, boolean useSSAA) {
-        if (screenWidth == 0 || screenHeight == 0 || canvas == null || canvas.getWidth() == 0 || canvas.getHeight() == 0) return;
-        
-        this.enableBlend = enableBlend;
-        this.useSSAA = useSSAA;
-        
-        entities = entities.copy();
-        
-        // sort entities so that transparent entities are last in the list
-        EList<Entity> transparentEntities = entities.filter(e -> {
-            return e.model != null && e.model.isTransparent();
-        });
-        
-        // remove all transparent entities
-        entities.removeAll(transparentEntities);
-        // add them all back but now to the end of the list
-        entities.addAll(transparentEntities);
-        
-        BufferedImage drawingCanvas = canvas;
-//        boolean useMultithreadig = false;
-        
-        // Check if SSAA is enabled
-        // SSAA => Super Sampled Anti-Aliasing
-        if (this.useSSAA) {
-            // Create a scaled image for SSAA
-//            final double ssaaScaler = 1.05;
-            final double ssaaScaler = 2;
-            int dw = (int) (currentWidth * ssaaScaler);
-            int dh = (int) (currentHeight * ssaaScaler);
-            BufferedImage ssaaCanvas = new BufferedImage(dw, dh, BufferedImage.TYPE_INT_ARGB);
-            drawingCanvas = ssaaCanvas;
+    public void onScreenResized(int width, int height) {
+        this.width = Math.max(1, width);
+        this.height = Math.max(1, height);
+    }
+    
+    public void render(
+        Camera camera,
+        List<Entity> entities,
+        BufferedImage canvas,
+        int screenWidth,
+        int screenHeight,
+        boolean enableBlend,
+        boolean ssaa
+    ){
+        if (canvas == null || screenWidth <= 0 || screenHeight <= 0) {
+            return;
         }
-
-        pixelBuffer = ((DataBufferInt) drawingCanvas.getRaster().getDataBuffer()).getData();
         
-        canvasWidth = drawingCanvas.getWidth();
-        canvasHeight = drawingCanvas.getHeight();
+        BufferedImage target = canvas;
         
-        bot.set(0.0f, canvasHeight - 1.0f, 0.0f);
-        right.set(canvasWidth - 1.0f, 0.0f, 0.0f);
-        
-        // Render the scene to the larger canvas
-        updateProjectionMatrix();
-        prepareRenderer(camera);
-        
-//        if (useMultithreadig) {
-//            renderMultithreaded(entities);
-//        }
-//        else {
-            for (Entity e : entities) {
-                renderEntity(camera, e);
+        if (ssaa) {
+            int w = canvas.getWidth() * 2, h = canvas.getHeight() * 2;
+            if (supersampled == null || supersampled.getWidth() != w || supersampled.getHeight() != h) {
+                supersampled = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
             }
-//        }
+            
+            target = supersampled;
+        }
         
-        // Downsample the image to fit the original canvas size
-        if (this.useSSAA) {
-            Graphics2D g2d = canvas.createGraphics();
-            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g2d.drawImage(drawingCanvas, 0, 0, currentWidth, currentHeight, 0, 0, canvasWidth, canvasHeight, null);
-            g2d.dispose();
+        if (target.getType() != BufferedImage.TYPE_INT_ARGB && target.getType() != BufferedImage.TYPE_INT_RGB) {
+            throw new IllegalArgumentException("Use an INT_ARGB or INT_RGB framebuffer");
+        }
+        
+        width = target.getWidth();
+        height = target.getHeight();
+        pixelScale = (double) height / screenHeight;
+        pixels = ((DataBufferInt) target.getRaster().getDataBuffer()).getData();
+        
+        if (depth == null || depth.length != width * height) {
+            depth = new float[width * height];
+        }
+        
+
+        trianglesDrawn = pixelsDrawn = 0;
+        blend = enableBlend;
+        projection = Matrix4.projection(fov, (float) width / height, near, far);
+        view = camera.getViewMatrix();
+        viewProjection = projection.multiply(view);
+        
+        camera.setViewport(screenHeight, fov);
+        translucent.clear();
+        
+        int start = prepareBackground(camera, entities);
+        for (int i = start; i < entities.size(); i++) {
+            Entity entity = entities.get(i);
+            if (!entity.hidden && entity.model != null) {
+                Matrix4 model = Matrix4.composeTRS(entity.position, entity.rotation, entity.scale);
+                renderModel(camera, entity.model, model, entity);
+            }
+        }
+        
+        translucent.sort(Comparator.comparingDouble((DrawCall d) -> d.distance).reversed());
+        
+        for (DrawCall call : translucent) {
+            if (call.model instanceof Particles particles) {
+                drawParticle(particles, call.center);
+            }
+            else {
+                drawTriangle(
+                    camera,
+                    call.model,
+                    call.triangle,
+                    call.transform,
+                    call.normalTransform,
+                    call.mvp,
+                    call.texture
+                );
+            }
+        }
+        // do not retain model/texture references after a rebuild.
+        translucent.clear();
+        
+        if (ssaa) {
+            Graphics2D g = canvas.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(target, 0, 0, canvas.getWidth(), canvas.getHeight(), null);
+            g.dispose();
         }
     }
     
-    /**
-     * Call to whenever the drawing area's dimensions change so that
-     * projection values can be updated.
-     * 
-     * @param newWidth The new screen width in pixels
-     * @param newHeight The new screen height in pixels
-     */
-    public void onScreenResized(int newWidth, int newHeight) {
-        currentWidth = newWidth;
-        currentHeight = newHeight;
+    //==================
+    // Internal Methods
+    //==================
+    
+    private int prepareBackground(Camera camera, List<Entity> entities) {
+        Entity first = (entities.isEmpty()) ? null : entities.get(0);
+        EarthFrameKey key = null;
+        if (cacheEarth && first != null && !first.hidden && first.model instanceof Sphere sphere) {
+            boolean opaque = sphere.visible && sphere.drawFilled && sphere.opacity == 1;
+            if (opaque && sphere.childModels.isEmpty()) {
+                key = new EarthFrameKey(first, sphere, viewProjection, width, height, lightingEnabled, light);
+            }
+        }
+
+        // color and depth must be restored together so moving objects still pass the same depth tests
+        boolean stationary = key != null && key.equals(previousEarth);
+        if (stationary && earthReady) {
+            System.arraycopy(earthPixels, 0, pixels, 0, width * height);
+            System.arraycopy(earthDepth, 0, depth, 0, width * height);
+            return 1;
+        }
+
+        Arrays.fill(pixels, 0xff000000);
+        Arrays.fill(depth, Float.POSITIVE_INFINITY);
+        previousEarth = key;
+        earthReady = false;
+
+        // avoid copying an entire framebuffer while the camera is moving
+        if (!stationary) return 0;
+
+        Matrix4 transform = Matrix4.composeTRS(first.position, first.rotation, first.scale);
+        renderModel(camera, first.model, transform, first);
+
+        // transparent geometry must be sorted with the rest of the scene on each frame
+        if (!translucent.isEmpty()) return 1;
+
+        int size = width * height;
+        if (earthPixels == null || earthPixels.length != size) {
+            earthPixels = new int[size];
+            earthDepth = new float[size];
+        }
+
+        System.arraycopy(pixels, 0, earthPixels, 0, size);
+        System.arraycopy(depth, 0, earthDepth, 0, size);
+        earthReady = true;
+        return 1;
+    }
+
+    private void renderModel(Camera camera, Model model, Matrix4 transform, Entity settings) {
+        if (!model.visible) return;
+        
+        Matrix4 mvp = viewProjection.multiply(transform), inverse;
+        try {
+            inverse = transform.inverse();
+        }
+        catch (IllegalArgumentException singular) {
+            return;
+        }
+        
+        for (Model child : model.childModels) {
+            renderModel(camera, child, transform, null);
+        }
+        
+        if (model instanceof Particles particles) renderParticles(particles, mvp);
+        if (model instanceof Line3D line) drawLineModel(line, mvp);
+        
+        boolean earthGrid = model instanceof Sphere sphere && sphere.stackCount == 64 && sphere.sectorCount == 128;
+        boolean overlay = earthGrid && settings != null
+            && (settings.countryBorders || settings.latitudeLines || settings.longitudeLines);
+        if (overlay) {
+            if (borders == null) borders = new CountryBorders();
+            Sphere earth = (Sphere) model;
+            double radius = earth.radius * Math.max(
+                Math.abs(settings.scale.x),
+                Math.max(Math.abs(settings.scale.y), Math.abs(settings.scale.z))
+            );
+            double distance = camera.position.sub(settings.position).len();
+            double nearest = Math.max(near, distance - radius);
+            double focalLength = .5 * height * projection.m11;
+            double pixelsPerDegree = Math.toRadians(1) * radius * focalLength / nearest;
+            borders.begin(width, height, settings, pixelsPerDegree);
+        }
+
+        BufferedImage previousImage = null;
+        TextureData texture = null;
+        int face = 0;
+        for (Triangle triangle : model.triangles) {
+            if (overlay) borderFace = face++;
+            BufferedImage image = (triangle.texture != null) ? triangle.texture : model.texture;
+            // adjacent mesh triangles usually share the same texture
+            if (image != previousImage) {
+                texture = (image == null) ? null : textures.computeIfAbsent(image, TextureData::new);
+                previousImage = image;
+            }
+
+            Color color = (triangle.color == null) ? Color.WHITE : triangle.color;
+            
+            if (model.opacity < 1 || color.getAlpha() < 255 || (texture != null && texture.alpha)) {
+                Vector3 c = transform.multiply(triangle.v0.pos.add(triangle.v1.pos).add(triangle.v2.pos).div(3));
+                double distance = -view.multiply(c).z;
+                translucent.add(new DrawCall(model, triangle, transform, inverse, mvp, texture, distance, null));
+            }
+            else {
+                drawTriangle(camera, model, triangle, transform, inverse, mvp, texture);
+            }
+        }
+
+        if (overlay) {
+            borderFace = -1;
+            borders.composite(pixels);
+        }
+    }
+
+    private void drawTriangle(Camera camera, Model model, Triangle triangle, Matrix4 transform, Matrix4 inverse,
+        Matrix4 mvp, TextureData texture) {
+        for (int i = 0; i < 3; i++) {
+            Vector3 p = ((i == 0) ? triangle.v0 : (i == 1) ? triangle.v1 : triangle.v2).pos;
+            world[i][0] = transform.m00 * p.x + transform.m01 * p.y + transform.m02 * p.z + transform.m03;
+            world[i][1] = transform.m10 * p.x + transform.m11 * p.y + transform.m12 * p.z + transform.m13;
+            world[i][2] = transform.m20 * p.x + transform.m21 * p.y + transform.m22 * p.z + transform.m23;
+        }
+        
+        double ax = world[1][0] - world[0][0], ay = world[1][1] - world[0][1], az = world[1][2] - world[0][2];
+        double bx = world[2][0] - world[0][0], by = world[2][1] - world[0][1], bz = world[2][2] - world[0][2];
+        double nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (length < 1e-15) return;
+        
+        double facing = nx * (camera.position.x - world[0][0]) + ny * (camera.position.y - world[0][1]) + nz * (camera.position.z - world[0][2]);
+        if (!triangle.alwaysFaceCamera && ((model.insideOut) ? facing >= 0 : facing <= 0)) return;
+        
+        nx /= length;
+        ny /= length;
+        nz /= length;
+        
+        for (int i = 0; i < 3; i++) {
+            Vertex v = (i == 0) ? triangle.v0 : (i == 1) ? triangle.v1 : triangle.v2;
+            Vector3 p = v.pos;
+            double[] out = clipA[i];
+            out[0] = mvp.m00 * p.x + mvp.m01 * p.y + mvp.m02 * p.z + mvp.m03;
+            out[1] = mvp.m10 * p.x + mvp.m11 * p.y + mvp.m12 * p.z + mvp.m13;
+            out[2] = mvp.m20 * p.x + mvp.m21 * p.y + mvp.m22 * p.z + mvp.m23;
+            out[3] = mvp.m30 * p.x + mvp.m31 * p.y + mvp.m32 * p.z + mvp.m33;
+            
+            out[4] = v.tex.x;
+            out[5] = v.tex.y;
+            
+            // preserve texture and material colors without applying directional shading
+            if (!lightingEnabled || model.fullBright) {
+                out[6] = 1;
+                continue;
+            }
+
+            double vx = nx, vy = ny, vz = nz;
+            
+            if (v.hasNormal()) {
+                Vector3 n = v.norm;
+                vx = inverse.m00 * n.x + inverse.m10 * n.y + inverse.m20 * n.z;
+                vy = inverse.m01 * n.x + inverse.m11 * n.y + inverse.m21 * n.z;
+                vz = inverse.m02 * n.x + inverse.m12 * n.y + inverse.m22 * n.z;
+                
+                double l = Math.sqrt(vx * vx + vy * vy + vz * vz);
+                
+                if (l > 1e-15) {
+                    vx /= l;
+                    vy /= l;
+                    vz /= l;
+                }
+            }
+            
+            double diffuse = vx * light.x + vy * light.y + vz * light.z;
+            if (model.insideOut) diffuse = -diffuse;
+            
+            out[6] = Math.max(model.minimumBrightness, Math.min(1, .25 + .75 * Math.max(0, diffuse)));
+        }
+        
+        // a shared outside plane excludes the entire face, including all of its map segments
+        int first = clipMask(clipA[0]);
+        int second = clipMask(clipA[1]);
+        int third = clipMask(clipA[2]);
+        if ((first & second & third) != 0) return;
+
+        // the clipper reuses the original three vertices as scratch space
+        if (borderFace >= 0) borders.project(borderFace, clipA);
+
+        double[][] input = clipA, output = clipB;
+        int count = 3;
+        
+        int planes = first | second | third;
+        while (planes != 0 && count > 0) {
+            int plane = Integer.numberOfTrailingZeros(planes);
+            planes &= planes - 1;
+
+            int written = 0;
+            double[] previous = input[count - 1];
+            double pd = planeDistance(previous, plane);
+            
+            for (int i = 0; i < count; i++) {
+                double[] next = input[i];
+                double nd = planeDistance(next, plane);
+                
+                if ((nd >= 0) != (pd >= 0)) {
+                    double t = pd / (pd - nd);
+                    double[] hit = output[written++];
+                    
+                    for (int k = 0; k < 7; k++) {
+                        hit[k] = previous[k] + (next[k] - previous[k]) * t;
+                    }
+                }
+                
+                if (nd >= 0) {
+                    System.arraycopy(next, 0, output[written++], 0, 7);
+                }
+                
+                previous = next;
+                pd = nd;
+            }
+            
+            count = written;
+            
+            double[][] swap = input;
+            input = output;
+            output = swap;
+        }
+        
+        if (count < 3) {
+            return;
+        }
+        
+        int color = ((triangle.color == null) ? Color.WHITE : triangle.color).getRGB();
+        
+        for (int i = 1; i + 1 < count; i++) {
+            if (model.drawFilled) {
+                rasterize(input[0], input[i], input[i + 1], texture, color, model.opacity);
+            }
+            else {
+                line(input[0], input[i], color, 1);
+                line(input[i], input[i + 1], color, 1);
+                line(input[i + 1], input[0], color, 1);
+            }
+            
+            trianglesDrawn++;
+        }
+    }
+    
+    private void project(double[] clip, double[] out) {
+        double inv = 1 / clip[3];
+        out[0] = (clip[0] * inv * 0.5 + 0.5) * width;
+        out[1] = (.5 - clip[1] * inv * 0.5) * height;
+        out[2] = clip[2] * inv;
+        out[3] = inv;
+        out[4] = clip[4] * inv;
+        out[5] = clip[5] * inv;
+        out[6] = clip[6] * inv;
+    }
+    
+    private void rasterize(double[] ca, double[] cb, double[] cc, TextureData texture, int color, float opacity) {
+        if (ca[3] <= 0 || cb[3] <= 0 || cc[3] <= 0) return;
+        
+        project(ca, screen[0]);
+        project(cb, screen[1]);
+        project(cc, screen[2]);
+        
+        double[] a = screen[0], b = screen[1], c = screen[2];
+        double area = edge(a, b, c[0], c[1]);
+        
+        if (Math.abs(area) < 1e-12 || !Double.isFinite(area)) {
+            return;
+        }
+        
+        if (area < 0) {
+            double[] swap = b;
+            b = c;
+            c = swap;
+            area = -area;
+        }
+        
+        int minX = Math.max(0, (int) Math.ceil(Math.min(a[0], Math.min(b[0], c[0])) - 0.5));
+        int maxX = Math.min(width - 1, (int) Math.floor(Math.max(a[0], Math.max(b[0], c[0])) - 0.5));
+        int minY = Math.max(0, (int) Math.ceil(Math.min(a[1], Math.min(b[1], c[1])) - 0.5));
+        int maxY = Math.min(height - 1, (int) Math.floor(Math.max(a[1], Math.max(b[1], c[1])) - 0.5));
+        boolean ab = topLeft(a, b), bc = topLeft(b, c), caEdge = topLeft(c, a);
+        double inverseArea = 1 / area;
+        boolean opaqueTexture = texture != null && !texture.alpha && color == 0xffffffff && opacity == 1;
+        
+        for (int y = minY; y <= maxY; y++) {
+            double e0 = edge(b, c, minX + 0.5, y + 0.5), e1 = edge(c, a, minX + 0.5, y + 0.5), e2 = edge(a, b, minX + 0.5, y + 0.5);
+            
+            for (int x = minX; x <= maxX; x++, e0 -= c[1] - b[1], e1 -= a[1] - c[1], e2 -= b[1] - a[1]) {
+                if (!(e0 > 0 || e0 == 0 && bc) || !(e1 > 0 || e1 == 0 && caEdge) || !(e2 > 0 || e2 == 0 && ab)) {
+                    continue;
+                }
+                
+                double wa = e0 * inverseArea, wb = e1 * inverseArea, wc = e2 * inverseArea;
+                float z = (float) (wa * a[2] + wb * b[2] + wc * c[2]);
+                int index = y * width + x;
+                if (z >= depth[index]) continue;
+                
+                double inverseW = wa * a[3] + wb * b[3] + wc * c[3];
+                double lighting = (wa * a[6] + wb * b[6] + wc * c[6]) / inverseW;
+                double u = (wa * a[4] + wb * b[4] + wc * c[4]) / inverseW; // texture horizontal coordinate
+                double v = (wa * a[5] + wb * b[5] + wc * c[5]) / inverseW; // texture vertical coordinate
+                int texel = (texture == null) ? 0xffffffff : texture.sample(u, v);
+                // opaque terrain needs neither material tinting nor alpha compositing
+                if (opaqueTexture && lighting >= 0 && lighting <= 1) {
+                    if (borderFace >= 0) borders.markSurface(index, u, v);
+                    int red = (int) (((texel >>> 16) & 255) * lighting);
+                    int green = (int) (((texel >>> 8) & 255) * lighting);
+                    int blue = (int) ((texel & 255) * lighting);
+                    pixels[index] = 0xff000000 | (red << 16) | (green << 8) | blue;
+                    depth[index] = z;
+                    pixelsDrawn++;
+                    continue;
+                }
+
+                int alpha = (int) ((color >>> 24) * (texel >>> 24) / 255.0 * Math.max(0, Math.min(1, opacity)));
+                if (alpha <= 0) continue;
+                if (borderFace >= 0) borders.markSurface(index, u, v);
+                
+                int r = channel(color, texel, 16, lighting), g = channel(color, texel, 8, lighting), bl = channel(color, texel, 0, lighting);
+                int shaded = (alpha << 24) | (r << 16) | (g << 8) | bl;
+                pixels[index] = (blend && alpha < 255) ? blend(shaded, pixels[index]) : shaded | 0xff000000;
+                if (alpha == 255 || !blend) depth[index] = z;
+                
+                pixelsDrawn++;
+            }
+        }
+    }
+    
+    private void renderParticles(Particles particles, Matrix4 projection) {
+        boolean soft = particles.shape == Particles.Shape.GAUSSIAN;
+        
+        for (Vector3 point : particles.points) {
+            Vector3 center = projection.multiply(point);
+            
+            // allow partially visible footprints across the viewport edges
+            if (!(center.w > 0 && Math.abs(center.z) <= center.w)) {
+                continue;
+            }
+            
+            if (!soft && !particles.isTransparent()) {
+                drawParticle(particles, center);
+                continue;
+            }
+            
+            // perspective clip w equals forward depth, matching the translucent triangle sort
+            double distance = center.w;
+            translucent.add(new DrawCall(particles, null, null, null, null, null, distance, center));
+        }
+    }
+    
+    private void drawParticle(Particles particles, Vector3 center) {
+        double x = (.5 + 0.5 * center.x / center.w) * width;
+        double y = (.5 - 0.5 * center.y / center.w) * height;
+        float depthValue = center.z / center.w;
+        int w = Math.max(1, (int) Math.round(particles.width * pixelScale));
+        int h = Math.max(1, (int) Math.round(particles.height * pixelScale));
+        
+        // snap to a pixel grid so a one-pixel marker never disappears between samples
+        if (x < -w || y < -h || x > width + w || y > height + h) return;
+        
+        int left = (int) Math.floor(x) - w / 2;
+        int top = (int) Math.floor(y) - h / 2;
+        int right = Math.min(width, left + w);
+        int bottom = Math.min(height, top + h);
+        int color = particles.color.getRGB();
+        double opacity = particles.opacity * particles.color.getAlpha();
+        
+        for (int row = Math.max(0, top); row < bottom; row++) {
+            double vertical = 2.0 * (row - top + 0.5) / h - 1;
+            
+            for (int column = Math.max(0, left); column < right; column++) {
+                int index = row * width + column;
+                
+                // test each pixel independently where the footprint crosses an opaque edge
+                if (depthValue >= depth[index]) continue;
+                
+                double horizontal = 2.0 * (column - left + 0.5) / w - 1;
+                double coverage = particles.coverage(horizontal, vertical);
+                int alpha = (int) Math.round(opacity * coverage);
+                if (alpha == 0) continue;
+                
+                int source = (alpha << 24) | (color & 0xffffff);
+                
+                if (blend && alpha < 255) {
+                    pixels[index] = blend(source, pixels[index]);
+                }
+                else {
+                    pixels[index] = source | 0xff000000;
+                    depth[index] = depthValue;
+                }
+                
+                pixelsDrawn++;
+            }
+        }
+    }
+    
+    private void drawLineModel(Line3D model, Matrix4 mvp) {
+        if (!model.drawLine) return;
+        
+        for (int i = 1; i < model.points.size(); i++) {
+            Vector3 a = mvp.multiply(model.points.get(i - 1)), b = mvp.multiply(model.points.get(i));
+            double[] first = { a.x, a.y, a.z, a.w, 0, 0, 1 }, last = { b.x, b.y, b.z, b.w, 0, 0, 1 };
+            boolean visible = true;
+            
+            for (int p = 0; p < 6; p++) {
+                double d0 = planeDistance(first, p), d1 = planeDistance(last, p);
+                
+                if (d0 < 0 && d1 < 0) {
+                    visible = false;
+                    break;
+                }
+                
+                if ((d0 >= 0) != (d1 >= 0)) {
+                    double t = d0 / (d0 - d1);
+                    double[] endpoint = (d0 < 0) ? first : last;
+                    double[] hit = new double[7];
+                    
+                    for (int k = 0; k < 7; k++) {
+                        hit[k] = first[k] + (last[k] - first[k]) * t;
+                    }
+                    
+                    System.arraycopy(hit, 0, endpoint, 0, 7);
+                }
+            }
+            
+            if (visible) {
+                line(first, last, ((model.color == null) ? Color.WHITE : model.color).getRGB(), model.lineWidth);
+            }
+        }
+    }
+    
+    private void line(double[] start, double[] end, int color, int thickness) {
+        if (start[3] <= 0 || end[3] <= 0) return;
+        
+        project(start, screen[0]);
+        project(end, screen[1]);
+        
+        double[] a = screen[0], b = screen[1];
+        int steps = (int) Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])));
+        
+        for (int i = 0; i <= steps; i++) {
+            double t = (steps == 0) ? 0 : (double) i / steps;
+            int x = (int) Math.round(a[0] + (b[0] - a[0]) * t), y = (int) Math.round(a[1] + (b[1] - a[1]) * t);
+            float z = (float) (a[2] + (b[2] - a[2]) * t);
+            
+            for (int dy = -(thickness / 2); dy <= (thickness - 1) / 2; dy++)
+                for (int dx = -(thickness / 2); dx <= (thickness - 1) / 2; dx++) {
+                    int px = x + dx, py = y + dy;
+                    
+                    if (px >= 0 && py >= 0 && px < width && py < height && z < depth[py * width + px]) {
+                        pixels[py * width + px] = color;
+                        depth[py * width + px] = z;
+                    }
+                }
+        }
     }
     
     //=========
@@ -159,652 +690,106 @@ public class PerspectiveRenderer {
     //=========
     
     public float getFOV() { return fov; }
-    public float getNearPlaneDist() { return nearPlaneDist; }
-    public float getFarPlaneDist() { return farPlaneDist; }
-    public Matrix4 getProjectionMatrix() { return projection; }
-    public Matrix4 getViewMatrix() { return view; }
-    public Vector3 getLightDirection() { return this.lightDirection; }
-    public float getLightDegrees() { return this.lightDegrees; }
+    public float getNearPlaneDist() { return near; }
+    public float getFarPlaneDist() { return far; }
+    public Matrix4 getProjectionMatrix() { return new Matrix4(projection); }
+    public Matrix4 getViewMatrix() { return new Matrix4(view); }
+    public Vector3 getLightDirection() { return new Vector3(light); }
+    public float getLightDegrees() { return lightDegrees; }
     
     //=========
     // Setters
     //=========
     
-    public void setFOV(float fov) { this.fov = fov; updateProjectionMatrix(); }
-    public void setNearPlaneDist(float near) { this.nearPlaneDist = near; updateProjectionMatrix(); }
-    public void setFarPlaneDist(float far) { this.farPlaneDist = far; updateProjectionMatrix(); }
-    public void setLightDirection(Vector3 dir) { this.lightDirection = dir; }
-    public void setLightDegrees(float degrees) { this.lightDegrees = degrees; }
-    
-    //==================
-    // Internal Methods
-    //==================
-    
-    private void prepareRenderer(Camera camera) {
-        updateViewMatrix(camera);
-        updateZBuffer();
-        
-        lightDirection = new Vector3(1.0f, 0.0f, 0.0f).normalize();
-        Matrix4 rot = Matrix4.makeRotationY((float) Math.toRadians(lightDegrees));
-        lightDirection = rot.multiply(lightDirection);
-    }
-    
-//    private void renderMultithreaded(EList<Entity> entities) {
-//        WorkerThread[] threads = null;
-//          
-//        threads = new WorkerThread[4];
-//        BoxList<Entity, EList<Vector3>> lines = toDraw.getA();
-//        BoxList<Entity, EList<Triangle>> triangles = toDraw.getB();
-//        
-//        int totalLinePoints = 0;
-//        int totalTriangles = 0;
-//        
-//        for (var p : lines.getBVals()) {
-//            totalLinePoints += p.size();
-//        }
-//        for (var t : triangles.getBVals()) {
-//            totalTriangles += t.size();
-//        }
-//        
-//        int linePointsPerThread = totalLinePoints / threads.length;
-//        int trianglesPerThread = totalTriangles / threads.length;
-//        
-//        for (int i = 0; i < threads.length; i++) {
-//            BoxList<Entity, EList<Vector3>> workerLines = new BoxList<>();
-//            BoxList<Entity, EList<Triangle>> workerTriangles = new BoxList<>();
-//            
-//            if (linePointsPerThread > 0) {
-//                for (int q = 0, curLineIndex = 0, linePointIndex = 0; q < linePointsPerThread; q++) {
-//                    Box2<Entity, EList<Vector3>> curLine = lines.get(curLineIndex);
-//                    
-//                }
-//            }
-//            if (trianglesPerThread > 0) {
-//                
-//            }
-//        }
-//    }
-    
-//    private void updateViewMatrix(Camera camera) {
-//        cameraUp.set(cameraUpDefault);
-//        cameraFront.set(cameraFrontDefault);
-//        Matrix4 cameraRot = new Matrix4().rotateXYZ_Degrees(camera.rotation);
-//        Vector3 lookDir = cameraRot.multiply(cameraFront);
-//        cameraFront = camera.position.add(lookDir);
-//        Matrix4 cameraMat = Matrix4.pointAt(camera.position, cameraFront, cameraUp);
-//        view = cameraMat.inverse();
-//    }
-    
-    private static Vector3 rotateAroundAxis(Vector3 v, Vector3 axis, float angleRad) {
-        // Rodrigues' rotation formula
-        Vector3 k = new Vector3(axis).normalize();
-        float c = (float) Math.cos(angleRad);
-        float s = (float) Math.sin(angleRad);
-        return v.mul(c)
-                .add(k.cross(v).mul(s))
-                .add(k.mul(k.dot(v) * (1 - c)));
-    }
-
-    private void updateViewMatrix(Camera camera) {
-        view = camera.getViewMatrix();
-    }
-    
-    private void updateProjectionMatrix() {
-        projection = Matrix4.projection(fov, (float) canvasWidth / (float) canvasHeight, nearPlaneDist, farPlaneDist);
-        zBuffer = new float[canvasWidth * canvasHeight];
-    }
-    
-    /** Resets zBuffer values back to +infinity. */
-    private void updateZBuffer() {
-        for (int i = 0; i < zBuffer.length; i++) {
-            zBuffer[i] = Float.POSITIVE_INFINITY;
-        }
-    }
-    
-    private void calculateSurfaceLighting(Model m, Triangle t, Vector3 normal) {
-        float dp = Math.max(0.1f, lightDirection.dot(normal));
-        dp = ENumUtil.clamp(dp, m.minimumBrightness, 1.0f);
-        if (t.color != null) {
-            t.color = getShade(t.color, dp);
-        }
-        t.calculatedLighting = dp;
-    }
-    
-    private void renderEntity(Camera camera, Entity entity) {
-        if (entity.hidden) return;
-        if (entity.model == null) return;
-        if (!entity.model.visible) return;
-        
-        var transform = makeTransform(entity);
-        renderModel(camera, entity.model, transform);
-    }
-    
-    /**
-     * Tessellates all points and triangles for a specific model and
-     * recursively for all child models.
-     * 
-     * @param camera The camera viewing the entity's model
-     * @param m The model
-     * @param transform The entity in scaled world space
-     */
-    private void renderModel(Camera camera, Model m, Matrix4 transform) {
-        // tessellate model's children
-        for (Model child : m.childModels) {
-            renderModel(camera, child, transform);
+    public void setFOV(float value) {
+        if (!(value > 0 && value < 180)) {
+            throw new IllegalArgumentException("Invalid FOV");
         }
         
-        // tessellate the parent model itself
-        if (m instanceof Line3D line) {
-            renderLine(camera, line, transform);
-        }
-        else {
-            renderTriangles(camera, m, transform);
-        }
+        fov = value;
     }
     
-    /**
-     * Performs initial model tesslation, world transformations, normal
-     * culling, lighting and plane clipping.
-     * 
-     * @param camera The camera viewing the given model
-     * @param m The line model to render
-     * @param transform the world transform of the parent entity
-     */
-    private void renderLine(Camera camera, Line3D m, Matrix4 transform) {
-        EList<Vector3> tessellatedPoints = EList.newList();
-        
-        Vector3 lastViewed = null;
-        
-        // tessellate points
-        for (var point : m.points) {
-            // world transform
-            Vector3 transformed = transform.multiply(point);
-            Vector3 viewed = view.multiply(transformed);
-            
-            if (lastViewed != null) {
-                Box2<Vector3, Vector3> clipped = Line3D.clipLineAgainstPlane(nearPlane, nearNorm, lastViewed, viewed);
-                if (clipped != null) {
-                    Vector3 a = clipped.getA();
-                    Vector3 b = clipped.getB();
-                    Vector3 ap = projectToScreen(a);
-                    Vector3 bp = projectToScreen(b);
-                    tessellatedPoints.add(ap, bp);
-                }
-            }
-            
-            lastViewed = viewed;
+    public void setNearPlaneDist(float value) {
+        if (!(value > 0 && value < far)) {
+            throw new IllegalArgumentException("Invalid near plane");
         }
         
-        drawLine(m, tessellatedPoints);
+        near = value;
     }
     
-    /**
-     * Performs initial model tesslation, world transformations, normal
-     * culling, lighting and plane clipping.
-     * 
-     * @param  camera The camera viewing the given model
-     * @param  entity The model to render
-     * 
-     * @return The entity model's tessellated triangles
-     */
-    private void renderTriangles(Camera camera, Model model, Matrix4 transform) {
-        EList<Triangle> tessellatedTriangles = EList.newList();
-        
-        // tessellate triangles
-        for (var tri : model.triangles) {
-            // world transform
-            Triangle transformed = transform.multiply(tri);
-            Vector3 normal = transformed.calculateNormal(camera.position);
-            
-            // only render triangles that are actually visible from the view of the camera
-            float dot = transformed.cameraRay(normal, camera.position);
-            if ((model.insideOut) ? dot < 0.0f : dot >= 0.0f) continue;
-            
-            // calcuate surface lighting
-            if (!model.fullBright) {
-                calculateSurfaceLighting(model, transformed, normal);
-            }
-            
-            // transform from world space into view space and clip view triangle
-            // against near plane, this could form two additional triangles
-            Triangle[] clipped = view.multiply(transformed).clipAgainstPlane(nearPlane, nearNorm);
-            for (int i = 0; i < clipped.length; i++) {
-                // project from 3D to 2D and transform triangle position/dimensions to screen space
-                tessellatedTriangles.add(projectToScreen(clipped[i], projection, offsetView, canvasWidth, canvasHeight));
-            }
+    public void setFarPlaneDist(float value) {
+        if (!(value > near)) {
+            throw new IllegalArgumentException("Invalid far plane");
         }
         
-        drawTriangles(tessellatedTriangles);
+        far = value;
     }
     
-    private void drawLine(Line3D line, EList<Vector3> tessellatedPoints) {
-        // prime the first point
-        Vector3 last = tessellatedPoints.getFirst();
-        
-        // if we don't even have a first point, then there's nothing to render
-        if (last == null) return;
-        
-        int color = line.color.getRGB();
-        
-        for (Vector3 p : tessellatedPoints) {
-            Box2<Vector3, Vector3> clipped = null;
-            Vector3 ac = last; // a - clipped
-            Vector3 bc = p; // b - clipped
-            boolean inside = true;
-            
-            for (int i = 0; i < 4; i++) {
-                // clip it against a plane
-                switch (i) {
-                case 0: clipped = Line3D.clipLineAgainstPlane(left , leftNormal , ac, bc); break;
-                case 1: clipped = Line3D.clipLineAgainstPlane(bot  , botNormal  , ac, bc); break;
-                case 2: clipped = Line3D.clipLineAgainstPlane(right, rightNormal, ac, bc); break;
-                case 3: clipped = Line3D.clipLineAgainstPlane(top  , topNormal  , ac, bc); break;
-                default: throw new IllegalStateException("This should be IMPOSSIBLE!");
-                }
-                
-                if (clipped == null) {
-                    inside = false;
-                    break;
-                }
-                
-                ac = clipped.getA();
-                bc = clipped.getB();
-            }
-            
-            last = p;
-            
-            if (inside) {
-                if (line.antiAlias) rasterizeAALine(color, line.lineWidth, ac, bc);
-                rasterizeLine(color, line.lineWidth, ac, bc);
-            }
-        }
+    void setEarthCaching(boolean enabled) {
+        cacheEarth = enabled;
+        previousEarth = null;
+        earthReady = false;
+    }
+
+    public void setLightingEnabled(boolean enabled) { lightingEnabled = enabled; }
+
+    public void setLightDirection(Vector3 value) { light = value.normalize(); }
+    
+    public void setLightDegrees(float degrees) {
+        lightDegrees = degrees;
+        light = Matrix4.makeRotationY((float) Math.toRadians(degrees)).multiply(new Vector3(-.5f, .7f, 1, 0)).normalize();
     }
     
-    private void drawTriangles(EList<Triangle> triangles) {
-        for (Triangle t : triangles) {
-            EList<Triangle> clipped = t.clipAgainstScreen(canvasWidth, canvasHeight);
-            for (Triangle c : clipped) {
-                if (c.texture != null) rasterizeTexturedTriangle(c);
-                else rasterizeTriangle(c);
-            }
-        }
-    }
+    //================
+    // Static Methods
+    //================
     
-    private void rasterizeLine(int baseColor, int lineWidth, Vector3 start, Vector3 end) {
-        final int w = canvasWidth;
-        final int h = canvasHeight;
+    public static int blend(int source, int destination) {
+        int alpha = source >>> 24, inv = 255 - alpha;
+        int r = (((source >> 16) & 255) * alpha + ((destination >> 16) & 255) * inv + 127) / 255;
+        int g = (((source >> 8) & 255) * alpha + ((destination >> 8) & 255) * inv + 127) / 255;
+        int b = ((source & 255) * alpha + (destination & 255) * inv + 127) / 255;
         
-        // bresenham
-        for (int i = 0; i < (int) lineWidth; i++) {
-            int mx = 0, my = i;
-            
-            int x0 = (int) start.x + mx;
-            int y0 = (int) start.y + my;
-            int x1 = (int) end.x + mx;
-            int y1 = (int) end.y + my;
-            
-            int dx =  Math.abs(x1 - x0), sx = (x0 < x1) ? 1 : -1;
-            int dy = -Math.abs(y1 - y0), sy = (y0 < y1) ? 1 : -1;
-            int err = dx + dy, e2;
-            
-            while (true) {
-                if (x0 == x1 && y0 == y1) break;
-                if (x0 >= 0 && x0 < w && y0 >= 0 && y0 < h) {
-                    float t;
-                    if (dx < 10) {
-                        t = ENumUtil.clamp((y0 - start.y) / (end.y - start.y), 0.0f, 1.0f);
-                    }
-                    else {
-                        t = ENumUtil.clamp((x0 - start.x) / (end.x - start.x), 0.0f, 1.0f);
-                    }
-                    float depth = (end.z - start.z) * t + start.z;
-                    drawPixel(x0, y0, baseColor, depth);
-                }
-                e2 = 2 * err;
-                // step horizontally
-                if (e2 > dy) { err += dy; x0 += sx; }
-                // step vertically
-                if (e2 < dx) { err += dx; y0 += sy; }
-            }
-        }
-    }
-    
-    /** Rasterize an anti-aliased line of variable width. */
-    private void rasterizeAALine(int baseColor, int lineWidth, Vector3 start, Vector3 end) {
-        final int w = canvasWidth;
-        final int h = canvasHeight;
-        
-        int x0 = (int) start.x;
-        int y0 = (int) start.y;
-        int x1 = (int) end.x;
-        int y1 = (int) end.y;
-        
-        int dx = Math.abs(x1 - x0);
-        int dy = -Math.abs(y1 - y0);
-        int sx = (x0 < x1) ? 1 : -1;
-        int sy = (y0 < y1) ? 1 : -1;
-        int err = dx + dy;
-        int e2;
-        
-        while (x0 >= 0 && x0 < w && y0 >= 0 && y0 < h) {
-            float tx = (x0 - start.x) / (end.x - start.x);
-            float ty = (y0 - start.y) / (end.y - start.y);
-            float t = (tx + ty) / 2;
-            float depth = (end.z - start.z) * t + start.z;
-            
-            drawPixel(x0, y0, baseColor, depth);
-            if (x0 == x1 && y0 == y1) break;
-            
-            e2 = 2 * err;
-            
-            if (e2 >= dy) {
-                err += dy;
-                x0 += sx;
-            }
-            if (e2 <= dx) {
-                err += dx;
-                y0 += sy;
-            }
-        }
-        
-    }
-    
-    private void rasterizeTriangle(Triangle t) {
-        Vector3 v0 = t.v0.pos, v1 = t.v1.pos, v2 = t.v2.pos;
-        
-        int minX = (int) Math.max(0, Math.ceil(Math.min(v0.x, Math.min(v1.x, v2.x))));
-        int maxX = (int) Math.min(canvasWidth - 1, Math.floor(Math.max(v0.x, Math.max(v1.x, v2.x))));
-        int minY = (int) Math.max(0, Math.ceil(Math.min(v0.y, Math.min(v1.y, v2.y))));
-        int maxY = (int) Math.min(canvasHeight - 1, Math.floor(Math.max(v0.y, Math.max(v1.y, v2.y))));
-        
-        float triangleArea = (v0.y - v2.y) * (v1.x - v2.x) + (v1.y - v2.y) * (v2.x - v0.x);
-        
-        for (int y = minY; y <= maxY; y++) {
-            for (int x = minX; x <= maxX; x++) {
-                float b1 = ((y - v2.y) * (v1.x - v2.x) + (v1.y - v2.y) * (v2.x - x)) / triangleArea;
-                float b2 = ((y - v0.y) * (v2.x - v0.x) + (v2.y - v0.y) * (v0.x - x)) / triangleArea;
-                float b3 = ((y - v1.y) * (v0.x - v1.x) + (v0.y - v1.y) * (v1.x - x)) / triangleArea;
-                // only draw pixel if it is within the bounds of the triangle's vertices
-                if (b1 < 0 || b1 > 1 || b2 < 0 || b2 > 1 || b3 < 0 || b3 > 1) continue;
-                float depth = b1 * v0.z + b2 * v1.z + b3 * v2.z;
-                int rgb = t.color.getRGB();
-                drawPixel(x, y, rgb, depth);
-            }
-        }
-    }
-    
-    private void rasterizeTexturedTriangle(Triangle tri) {
-        final BufferedImage tex = tri.texture;
-        final int texWidth = tex.getWidth();
-        final int texHeight = tex.getHeight();
-        final float area = calcuateArea(tri);
-        
-        int x0 = (int) tri.v0.pos.x, y0 = (int) tri.v0.pos.y;
-        int x1 = (int) tri.v1.pos.x, y1 = (int) tri.v1.pos.y;
-        int x2 = (int) tri.v2.pos.x, y2 = (int) tri.v2.pos.y;
-        float u0 = tri.v0.tex.x, v0 = tri.v0.tex.y, w0 = tri.v0.tex.w;
-        float u1 = tri.v1.tex.x, v1 = tri.v1.tex.y, w1 = tri.v1.tex.w;
-        float u2 = tri.v2.tex.x, v2 = tri.v2.tex.y, w2 = tri.v2.tex.w;
-
-        float lighting = tri.calculatedLighting;
-
-        // Sort vertices by y
-        if (y1 < y0) {
-            int t = y0; y0 = y1; y1 = t;
-                t = x0; x0 = x1; x1 = t;
-            float tf = u0; u0 = u1; u1 = tf;
-                  tf = v0; v0 = v1; v1 = tf;
-                  tf = w0; w0 = w1; w1 = tf;
-        }
-        if (y2 < y0) {
-            int t = y0; y0 = y2; y2 = t;
-                t = x0; x0 = x2; x2 = t;
-            float tf = u0; u0 = u2; u2 = tf;
-                  tf = v0; v0 = v2; v2 = tf;
-                  tf = w0; w0 = w2; w2 = tf;
-        }
-        if (y2 < y1) {
-            int t = y1; y1 = y2; y2 = t;
-                t = x1; x1 = x2; x2 = t;
-            float tf = u1; u1 = u2; u2 = tf;
-                  tf = v1; v1 = v2; v2 = tf;
-                  tf = w1; w1 = w2; w2 = tf;
-        }
-
-        int totalHeight = y2 - y0;
-        for (int i = 0; i < totalHeight; i++) {
-            boolean secondHalf = i > y1 - y0 || y1 == y0;
-            int segmentHeight = secondHalf ? y2 - y1 : y1 - y0;
-            float alpha = (float) i / totalHeight;
-            float beta = (float) (i - (secondHalf ? y1 - y0 : 0)) / segmentHeight;
-
-            int ax = x0 + (int) ((x2 - x0) * alpha);
-            int bx = secondHalf
-                ? x1 + (int) ((x2 - x1) * beta)
-                : x0 + (int) ((x1 - x0) * beta);
-
-            float su = u0 + (u2 - u0) * alpha;
-            float sv = v0 + (v2 - v0) * alpha;
-            float sw = w0 + (w2 - w0) * alpha;
-
-            float eu = secondHalf
-                ? u1 + (u2 - u1) * beta
-                : u0 + (u1 - u0) * beta;
-
-            float ev = secondHalf
-                ? v1 + (v2 - v1) * beta
-                : v0 + (v1 - v0) * beta;
-
-            float ew = secondHalf
-                ? w1 + (w2 - w1) * beta
-                : w0 + (w1 - w0) * beta;
-
-            if (ax > bx) {
-                int t = ax; ax = bx; bx = t;
-                float tf;
-                tf = su; su = eu; eu = tf;
-                tf = sv; sv = ev; ev = tf;
-                tf = sw; sw = ew; ew = tf;
-            }
-
-            float step = bx != ax ? 1.0f / (bx - ax) : 0;
-            float t = 0;
-
-            int y = y0 + i;
-            if (y < 0 || y >= canvasHeight) continue;
-
-            for (int x = ax; x <= bx; x++) {
-                if (x < 0 || x >= canvasWidth) continue;
-
-                float texU = (1.0f - t) * su + t * eu;
-                float texV = (1.0f - t) * sv + t * ev;
-                float texW = (1.0f - t) * sw + t * ew;
-                t += step;
-
-                float invW = 1.0f / texW;
-
-                float uu = texU * invW;
-                float vv = texV * invW;
-                
-                // wrap to [0,1) so tiling UVs work (handles negatives too)
-                uu = uu - (float) Math.floor(uu);
-                vv = vv - (float) Math.floor(vv);
-
-                // pick ONE place to flip V:
-                // - If you did flip at load time (flipV = true in OBJ loader), DON'T flip here:
-//                     int v = (int) (vv * texHeight);
-                // - If you did NOT flip at load time, DO flip here (common in Java images):
-                int u = (int) (uu * texWidth);
-                int v = (int) (vv * texHeight);
-
-                // fencepost safety (when uu or vv are exactly 1.0 due to FP rounding)
-                if (u >= texWidth)  u = texWidth - 1;
-                if (v >= texHeight) v = texHeight - 1;
-
-//                // in-line clamp
-//                u = (u < 0) ? 0 : (Math.min(u, texWidth - 1));
-//                v = (v < 0) ? 0 : (Math.min(v, texHeight - 1));
-                
-                int rgb = tex.getRGB(u, v);
-                int color = EColors.changeBrightness(rgb, (int) (lighting * 255));
-                float depth = calculateDepth(x, y, tri, area);
-                drawPixel(x, y, color, depth);
-            }
-        }
-    }
-    
-    private float calcuateArea(Triangle t) {
-        Vector3 v0 = t.v0.pos, v1 = t.v1.pos, v2 = t.v2.pos;
-        return (v0.y - v2.y) * (v1.x - v2.x) + (v1.y - v2.y) * (v2.x - v0.x);
-    }
-    
-    private float calculateDepth(int x, int y, Triangle t, float area) {
-        Vector3 v0 = t.v0.pos, v1 = t.v1.pos, v2 = t.v2.pos;
-        float b1 = ((y - v2.y) * (v1.x - v2.x) + (v1.y - v2.y) * (v2.x - x)) / area;
-        float b2 = ((y - v0.y) * (v2.x - v0.x) + (v2.y - v0.y) * (v0.x - x)) / area;
-        float b3 = ((y - v1.y) * (v0.x - v1.x) + (v0.y - v1.y) * (v1.x - x)) / area;
-        return b1 * v0.z + b2 * v1.z + b3 * v2.z;
-    }
-    
-    /** Draws a single pixel at the given x/y at the given depth onto the given image. */
-    private void drawPixel(int x, int y, int color, float depth) {
-//        int zIndex = y * canvasWidth + x;
-//        int pIndex = x + y * canvasWidth;
-//        if (depth < zBuffer[zIndex]) {
-//            int alpha = (color >>> 24) & 0xFF;
-//
-//            if (alpha < 255) {
-//                int dst = pixelBuffer[pIndex];
-//                if (enableBlend) {
-//                    color = blend(color, dst);
-//                }
-//            }
-//
-//            pixelBuffer[pIndex] = color;
-//            zBuffer[zIndex] = depth;
-//        }
-        final int idx = x + y * canvasWidth;
-        final int zIdx = idx; // same indexing
-        if (depth < zBuffer[zIdx]) {
-            if (((color >>> 24) & 0xFF) != 255 && enableBlend) {
-                color = blend(color, pixelBuffer[idx]);
-            }
-            pixelBuffer[idx] = color;
-            zBuffer[zIdx] = depth;
-        }
-    }
-    
-    //==================
-    // Internal Classes
-    //==================
-    
-    private class WorkerThread implements Runnable {
-        private Box2<BoxList<Entity, EList<Vector3>>, BoxList<Entity, EList<Triangle>>> toDraw;
-        public WorkerThread(Box2<BoxList<Entity, EList<Vector3>>, BoxList<Entity, EList<Triangle>>> toDraw) {
-            this.toDraw = toDraw;
-        }
-        @Override
-        public void run() {
-//            drawTriangles(toDraw.getB());
-//            drawLines(toDraw.getA());
-        }
+        return 0xff000000 | (r << 16) | (g << 8) | b;
     }
     
     //=======================
     // Static Helper Methods
     //=======================
     
-    public static int blend(int src, int dst) {
-        int srcA = (src >>> 24);
-        if (srcA == 255) return src; // fully opaque — just overwrite
-        if (srcA == 0) return dst;   // fully transparent — do nothing
+    private static int clipMask(double[] vertex) {
+        double w = vertex[3]; // homogeneous coordinate
+        int mask = 0;
+        if (vertex[0] < -w) mask |= 1;
+        if (vertex[0] > w) mask |= 2;
+        if (vertex[1] < -w) mask |= 4;
+        if (vertex[1] > w) mask |= 8;
+        if (vertex[2] < -w) mask |= 16;
+        if (vertex[2] > w) mask |= 32;
+        return mask;
+    }
 
-        int invA = 255 - srcA;
-
-        int srcR = (src >> 16) & 0xFF;
-        int srcG = (src >> 8) & 0xFF;
-        int srcB = src & 0xFF;
-
-        int dstR = (dst >> 16) & 0xFF;
-        int dstG = (dst >> 8) & 0xFF;
-        int dstB = dst & 0xFF;
-        int dstA = (dst >>> 24);
-
-        int outR = (srcR * srcA + dstR * invA) / 255;
-        int outG = (srcG * srcA + dstG * invA) / 255;
-        int outB = (srcB * srcA + dstB * invA) / 255;
-        int outA = (srcA * srcA + dstA * invA) / 255;
-
-        return (outA << 24) | (outR << 16) | (outG << 8) | outB;
+    private static double planeDistance(double[] v, int plane) {
+        return switch (plane) {
+        case 0 -> v[3] + v[0];
+        case 1 -> v[3] - v[0];
+        case 2 -> v[3] + v[1];
+        case 3 -> v[3] - v[1];
+        case 4 -> v[3] + v[2];
+        default -> v[3] - v[2];
+        };
     }
     
-    private static Matrix4 makeTransform(Entity e) {
-        return makeTransform(e.position, e.rotation, e.scale);
+    private static double edge(double[] a, double[] b, double x, double y) {
+        return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
     }
     
-    private static Matrix4 makeTransform(Vector3 pos, Vector3 rot, Vector3 scale) {
-        Matrix4 m = new Matrix4();
-        m.translate(pos);
-        m.rotateXYZ(rot);
-        m.scale(scale);
-        return m;
+    private static boolean topLeft(double[] a, double[] b) {
+        return b[1] < a[1] || b[1] == a[1] && b[0] > a[0];
     }
     
-    private Triangle projectToScreen(Triangle tri, Matrix4 projection, Vector3 offsetView, int screenWidth, int screenHeight) {
-        Triangle t = projection.multiply(tri);
-        
-        t.v0.tex.x = t.v0.tex.x / t.v0.pos.w;
-        t.v1.tex.x = t.v1.tex.x / t.v1.pos.w;
-        t.v2.tex.x = t.v2.tex.x / t.v2.pos.w;
-        
-        t.v0.tex.y = t.v0.tex.y / t.v0.pos.w;
-        t.v1.tex.y = t.v1.tex.y / t.v1.pos.w;
-        t.v2.tex.y = t.v2.tex.y / t.v2.pos.w;
-        
-        t.v0.tex.w = 1.0f / t.v0.pos.w;
-        t.v1.tex.w = 1.0f / t.v1.pos.w;
-        t.v2.tex.w = 1.0f / t.v2.pos.w;
-        
-        t.positionInWindow(offsetView, screenWidth, screenHeight);
-        return t;
-    }
-    
-    private Vector3 projectToScreen(Vector3 point) {
-        Vector3 p = projection.multiply(point);
-        // scale into view
-        p = p.div(p.w);
-        // x/y are inverted so put them back
-        p.x *= -1.0f; p.y *= -1.0f;
-        // offset vert into visible normalized space
-        p = p.add(offsetView);
-        p.x *= 0.5f * canvasWidth;
-        p.y *= 0.5f * canvasHeight;
-        return p;
-    }
-    
-    private static Color getShade(Color color, float shade) {
-        double redLinear = Math.pow(color.getRed(), 2.0) * shade;
-        double greenLinear = Math.pow(color.getGreen(), 2.0) * shade;
-        double blueLinear = Math.pow(color.getBlue(), 2.0) * shade;
-
-        int red = (int) Math.pow(redLinear, 1 / 2.0);
-        int green = (int) Math.pow(greenLinear, 1 / 2.0);
-        int blue = (int) Math.pow(blueLinear, 1 / 2.0);
-
-        return new Color(red, green, blue);
-    }
-    
-    private boolean isBackface(Triangle t) {
-        Vector3 v0 = t.v0.pos;
-        Vector3 v1 = t.v1.pos;
-        Vector3 v2 = t.v2.pos;
-
-        // Compute the signed area of the triangle (2D cross product)
-        float area = (v1.x - v0.x) * (v2.y - v0.y) - 
-                     (v2.x - v0.x) * (v1.y - v0.y);
-
-        // If area < 0, the triangle is back-facing
-        return area < 0;
+    private static int channel(int color, int texel, int shift, double light) {
+        return Math.max(0, Math.min(255, (int) (((color >> shift) & 255) * ((texel >> shift) & 255) / 255.0 * light)));
     }
     
 }

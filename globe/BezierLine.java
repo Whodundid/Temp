@@ -3,272 +3,161 @@ package controller.globe;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
+import java.util.ArrayList;
+import java.util.List;
 
-import eutil.datatypes.points.Point2d;
-import eutil.datatypes.util.EList;
-
-/**
- * Creates a bezier line curve from the given point path.
- * <p>
- * Referenced bezier math code from:
- * https://stackoverflow.com/questions/34292504/drawing-bezier-curve-in-java
- * ~Rai
- * <p>
- * Slightly fixed math and wrapped in more convenient helper class.
- * ~Hunter Bragg
- * 
- * @author Rai
- * @author Hunter
- */
+/** Arbitrary-degree Bezier curve evaluated with de Casteljau, using standard Java points. */
 public class BezierLine {
-    
+
     //========
     // Fields
     //========
-    
-    /** The starting x-position of the bezier line curve. */
+
+    private final List<Point2D.Double> points = new ArrayList<>();
     private int startX;
-    /** The starting y-position of the bezier line curve. */
     private int startY;
-    /** The width of the line to be drawn. */
-    private float lineWidth = 1.0f;
-    /** The size of each step dot (if drawn). */
     private int stepDotSize = 2;
-    /** A separate color to draw step dots in (if set). */
+    private float lineWidth = 1;
     private Color stepDotColor;
-    /** The complete list of all points included in this bezier line. */
-    private final EList<Point2d> points = EList.newList();
-    /** Debug flag used to specify whether or not point locations will be drawn. */
-    private boolean drawControlPoints = false;
-    /** Debug flag used to specfiy whether or not point coordinate strings will be drawn. */
-    private boolean drawControlPointCoordinates = false;
-    /** Debug flag used to specify whether or not each t-step iteration's x/y coordinate dot will be drawn. */
-    private boolean drawStepDots = false;
-    /** Specifies whether or not the line will actually be drawn. */
-    private boolean drawLine = true;    
+    private boolean drawLine = true;
+    private boolean drawControlPoints;
+    private boolean drawControlPointCoordinates;
+    private boolean drawStepDots;
+
     //==============
     // Constructors
     //==============
-    
-    public BezierLine(Point2d... points) {
-        if (points == null) return;
-        
-        if (points != null && points.length > 0) {
-            this.startX = (int) points[0].x;
-            this.startY = (int) points[0].y;
-        }
-        
-        this.points.addA(points);
+
+    public BezierLine(Point2D.Double... points) { this(0, 0, points); }
+
+    public BezierLine(int x, int y) { this(x, y, new Point2D.Double[0]); }
+
+    public BezierLine(int x, int y, Point2D.Double... points) {
+        startX = x;
+        startY = y;
+        if (points != null) for (var p : points)
+            addPoint(p);
     }
-    
-    public BezierLine(int startX, int startY) {
-        this(startX, startY, new Point2d[0]);
-    }
-    
-    public BezierLine(int startX, int startY, Point2d... points) {
-        this.startX = startX;
-        this.startY = startY;
-        if (points != null) this.points.addA(points);
-    }    
+
     //=========
     // Methods
     //=========
-    
-    /** Appends a new point onto the end of this line. */
-    public void addPoint(double x, double y) { addPoint(new Point2d(x, y)); }
-    /** Appends a new point onto the end of this line. */
-    public void addPoint(Point2d point) { points.add(point); }
-    
-    /**
-     * Generates 20 curve step points based on the start, end and all intermediate
-     * control points for this bezier curve line.
-     * 
-     * @return EList<Point2d> Curve step points for this bezier curve
-     */
-    public EList<Point2d> generateCurvePoints() {
-        return generateCurvePoints(20);
+
+    public void addPoint(double x, double y) { points.add(new Point2D.Double(x, y)); }
+
+    public void addPoint(Point2D.Double p) { addPoint(p.x, p.y); }
+
+    public List<Point2D.Double> generateCurvePoints() { return generateCurvePoints(20); }
+
+    public List<Point2D.Double> generateCurvePoints(int steps) {
+        if (steps < 1) throw new IllegalArgumentException("Positive step count required");
+
+        List<Point2D.Double> result = new ArrayList<>();
+        if (points.isEmpty()) return result;
+
+        for (int i = 0; i <= steps; i++) {
+            List<Point2D.Double> temp = getPoints();
+            double t = (double) i / steps;
+
+            for (int n = temp.size() - 1; n > 0; n--)
+                for (int j = 0; j < n; j++) {
+                    var a = temp.get(j);
+                    var b = temp.get(j + 1);
+                    a.setLocation(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+                }
+
+            var p = temp.get(0);
+            result.add(new Point2D.Double(p.x + startX, p.y + startY));
+        }
+
+        return result;
     }
-    
-    /**
-     * Generates a specified number of curve step points based on the start, end
-     * and all intermediate control points for this bezier curve line.
-     * 
-     * @param iterations The number of step points to create (higher => more
-     *                   detail)
-     * 
-     * @return EList<Point2d> Curve step points for this bezier curve
-     */
-    public EList<Point2d> generateCurvePoints(int iterations) {
-        EList<Point2d> r = EList.newList();
-        final float itF = iterations;
-        for (int t = 0; t < iterations; t++) {
-            Point2d p = besierCurvePixel(t / itF);
-            p.x += startX;
-            p.y += startY;
-            r.add(p);
+
+    public void draw(Graphics2D g) { draw(g, 20); }
+
+    public void draw(Graphics2D graphics, int steps) {
+        Graphics2D g = (Graphics2D) graphics.create();
+        g.setStroke(new BasicStroke(lineWidth));
+
+        List<Point2D.Double> curve = generateCurvePoints(steps);
+
+        if (drawLine && !curve.isEmpty()) {
+            Path2D path = new Path2D.Double();
+            path.moveTo(curve.get(0).x, curve.get(0).y);
+
+            for (int i = 1; i < curve.size(); i++)
+                path.lineTo(curve.get(i).x, curve.get(i).y);
+
+            g.draw(path);
         }
-        if (points.size() >= 1) {
-            r.add(points.getLast());
+
+        if (drawStepDots) {
+            if (stepDotColor != null) g.setColor(stepDotColor);
+
+            for (var p : curve)
+                g.fillOval((int) p.x, (int) p.y, stepDotSize, stepDotSize);
         }
-        return r;
+
+        for (var p : points) {
+            if (drawControlPoints) g.fillOval((int) p.x + startX - 2, (int) p.y + startY - 2, 4, 4);
+            if (drawControlPointCoordinates) g.drawString(p.toString(), (int) p.x + startX, (int) p.y + startY);
+        }
+
+        g.dispose();
     }
-    
-    /**
-     * Generates and draws 20 iterations worth of bezier line points.
-     * 
-     * @param g2d The AWT graphics instance to draw to
-     */
-    public void draw(Graphics2D g2d) {
-        draw(g2d, 20);
-    }
-    
-    /**
-     * Generates a specified number of iterations worth of bezier line points.
-     * 
-     * @param g2d The AWT graphics instance to draw to
-     * @param iterations The number of step points to create (higher => more detail)
-     */
-    public void draw(Graphics2D g2d, int iterations) {
-        if (points.isNotEmpty()) {
-            final EList<Point2d> generatedPoints = generateCurvePoints(iterations);
-            drawLine(g2d, generatedPoints);
-        }
-        
-        if (drawControlPoints) {
-            for (int i = 0; i < points.size(); i++) {
-                Point2d p = points.get(i);
-                g2d.setColor(Color.WHITE);
-                g2d.drawOval((int) p.x - 3, (int) p.y - 3, 6, 6);
-            }
-        }
-        
-        if (drawControlPointCoordinates) {
-            for (int i = 0; i < points.size(); i++) {
-                Point2d p = points.get(i);
-                String out = i + ": " + p;
-                int len = g2d.getFontMetrics().stringWidth(out);
-                g2d.drawString(out, (int) p.x - 3 - len / 2, (int) p.y - 10);
-            }
-        }
-    }    
+
+    public boolean areControlPointsDrawn() { return drawControlPoints; }
+
+    public boolean areControlPointCoordinatesDrawn() { return drawControlPointCoordinates; }
+
+    public boolean areStepDotsDrawn() { return drawStepDots; }
+
     //=========
     // Getters
     //=========
-    
-    public Point2d getStartPos() { return new Point2d(startX, startY); }
-    public EList<Point2d> getPoints() { return points.copy(); }
-    public boolean areControlPointsDrawn() { return drawControlPoints; }
-    public boolean areControlPointCoordinatesDrawn() { return drawControlPointCoordinates; }
-    public boolean areStepDotsDrawn() { return drawStepDots; }
+
+    public Point2D.Double getStartPos() { return new Point2D.Double(startX, startY); }
+
+    public List<Point2D.Double> getPoints() {
+        List<Point2D.Double> out = new ArrayList<>();
+
+        for (var p : points)
+            out.add(new Point2D.Double(p.x, p.y));
+
+        return out;
+    }
+
     public float getLineWidth() { return lineWidth; }
+
     public boolean isLineDrawn() { return drawLine; }
+
     public int getStepDotSize() { return stepDotSize; }
-    public Color getStepDotColor() { return stepDotColor; }    
+
+    public Color getStepDotColor() { return stepDotColor; }
+
     //=========
     // Setters
     //=========
-    
-    public void setDrawControlPoints(boolean val) { drawControlPoints = val; }
-    public void setDrawControlPointCoordinates(boolean val) { drawControlPointCoordinates = val; }
-    public void setDrawStepDots(boolean val) { drawStepDots = val; }
-    public void setLineWidth(float width) { lineWidth = width; }
-    public void setLineDrawn(boolean val) { drawLine = val; }
-    public void setStepDotSize(int size) { stepDotSize = size; }
+
+    public void setDrawControlPoints(boolean v) { drawControlPoints = v; }
+
+    public void setDrawControlPointCoordinates(boolean v) { drawControlPointCoordinates = v; }
+
+    public void setDrawStepDots(boolean v) { drawStepDots = v; }
+
+    public void setLineWidth(float width) {
+        if (!(width > 0)) throw new IllegalArgumentException();
+
+        lineWidth = width;
+    }
+
+    public void setLineDrawn(boolean v) { drawLine = v; }
+
+    public void setStepDotSize(int size) { stepDotSize = Math.max(1, size); }
+
     public void setStepDotColor(Color color) { stepDotColor = color; }
-    
-    //=========================
-    // Internal Helper Methods
-    //=========================
-    
-    /**
-     * Performs bezier curve math to calculate intermediate step line
-     * coordinates based on given step 't'.
-     */
-    private Point2d besierCurvePixel(float t) {
-        double bPoly[] = new double[points.size() + 1];
-        
-        for (int i = 0; i <= points.size(); i++) {
-            bPoly[i] = bernstein(t, points.size() - 1, i);
-        }
-        
-        double sumX = 0.0, sumY = 0.0;
-        for (int i = 1; i < points.size(); i++) {
-            sumX += bPoly[i] * (points.get(i).x - startX);
-            sumY += bPoly[i] * (points.get(i).y - startY);
-        }
-        
-        int x = (int) Math.round(sumX);
-        int y = (int) Math.round(sumY);
-        
-        return new Point2d(x, y);
-    }
-    
-    /**
-     * Method to actually perform line drawing.
-     * 
-     * @param g2d The AWT graphics instance to draw to
-     * @param points The set of curve line points to draw
-     */
-    protected void drawLine(Graphics2D g2d, EList<Point2d> points) {
-        var oldStroke = g2d.getStroke();
-        
-        try {
-            BasicStroke stroke = new BasicStroke(lineWidth);
-            g2d.setStroke(stroke);
-            Point2d last = null;
-            
-            // draw connecting line
-            if (drawLine) {
-                for (Point2d p : points) {
-                    if (last != null) {
-                        g2d.drawLine((int) last.x, (int) last.y, (int) p.x, (int) p.y);
-                    }
-                    last = p;
-                }
-            }
-            
-            // draw debug step dots
-            if (drawStepDots) {
-                for (Point2d p : points) {
-                    Color c = g2d.getColor();
-                    if (stepDotColor != null) g2d.setColor(stepDotColor);
-                    g2d.fillOval((int) p.x - stepDotSize / 2, (int) p.y - stepDotSize / 2, stepDotSize, stepDotSize);
-                    if (stepDotColor != null) g2d.setColor(c);
-                    last = p;
-                }
-            }
-        }
-        catch (Exception e) {
-            e.printStackTrace();
-        }
-        finally {
-            // regardless of success, always restore the original stroke
-            g2d.setStroke(oldStroke);
-        }
-    }
-    
-    //=======================
-    // Static Helper Methods
-    //=======================
-    
-    /**
-     * https://stackoverflow.com/questions/34292504/drawing-bezier-curve-in-java
-     * @author Rai
-     */
-    private static int factorial(int n) {
-        int factorial = 1;
-        for (int i = 1; i <= n; i++) {
-            factorial *= i;
-        }
-        return factorial;
-    }
-    
-    /**
-     * https://stackoverflow.com/questions/34292504/drawing-bezier-curve-in-java
-     * @author Rai
-     */
-    private static double bernstein(float t, int n, int i) {
-        return (factorial(n) / (factorial(i) * factorial(n - i))) * Math.pow(1 - t, n - i) * Math.pow(t, i);
-    }
-    
+
 }
+

@@ -1,0 +1,107 @@
+package controller.globe;
+
+import java.awt.image.BufferedImage;
+import java.util.List;
+
+import controller.globe.math.Vector3;
+import controller.globe.util.TextureLoader;
+
+/** Deliberately compact Earth/Moon demonstration, without physical scale or gravity simulation. */
+public final class GlobeScene {
+
+    //===============
+    // Static Fields
+    //===============
+
+    public static final float EARTH_RADIUS = 10;
+    public static final float MOON_RADIUS = 3.2f;
+    public static final float MOON_ORBIT_RADIUS = 26;
+    public static final double MOON_ORBIT_PERIOD_SECONDS = 120;
+
+    //========
+    // Fields
+    //========
+
+    private final CelestialBody earth;
+    private final CelestialBody moon;
+    private final List<CelestialBody> bodies;
+    private double phase = -Math.PI / 4;
+    private boolean orbitEnabled = true;
+
+    //==============
+    // Constructors
+    //==============
+
+    public GlobeScene(BufferedImage earthTexture, BufferedImage moonTexture) {
+        earth = new CelestialBody(
+            "Earth",
+            EARTH_RADIUS,
+            new Vector3(),
+            (earthTexture != null) ? earthTexture : TextureLoader.fallback()
+        );
+        moon = new CelestialBody(
+            "Moon",
+            MOON_RADIUS,
+            new Vector3(),
+            (moonTexture != null) ? moonTexture : TextureLoader.moonFallback()
+        );
+        earth.getEntity().countryBorders = true;
+        bodies = List.of(earth, moon);
+        updateMoonPosition();
+    }
+
+    //=========
+    // Methods
+    //=========
+
+    public CelestialBody findBody(String name) {
+        return bodies.stream().filter(body -> body.getName().equals(name)).findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("Unknown body: " + name));
+    }
+
+    public void advance(double seconds) {
+        if (!Double.isFinite(seconds) || seconds < 0)
+            throw new IllegalArgumentException("Finite nonnegative time required");
+        if (
+            orbitEnabled
+        ) phase = Math.IEEEremainder(
+            phase + 2 * Math.PI * (seconds % MOON_ORBIT_PERIOD_SECONDS) / MOON_ORBIT_PERIOD_SECONDS,
+            2 * Math.PI
+        );
+
+        updateMoonPosition();
+    }
+
+    //==================
+    // Internal Methods
+    //==================
+
+    private void updateMoonPosition() {
+        Vector3 offset = new Vector3(
+            (float) (MOON_ORBIT_RADIUS * Math.cos(phase)),
+            0,
+            (float) (MOON_ORBIT_RADIUS * Math.sin(phase))
+        );
+        moon.setPosition(earth.getFocusPosition().add(offset));
+    }
+
+    //=========
+    // Getters
+    //=========
+
+    public List<CelestialBody> getBodies() { return bodies; }
+
+    public CelestialBody getEarth() { return earth; }
+
+    public CelestialBody getMoon() { return moon; }
+
+    public boolean isOrbitEnabled() { return orbitEnabled; }
+
+    //=========
+    // Setters
+    //=========
+
+    public void setOrbitEnabled(boolean enabled) { orbitEnabled = enabled; }
+
+}
+
