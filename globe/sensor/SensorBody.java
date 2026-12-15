@@ -1,6 +1,6 @@
-package controller.globe.sensor;
+package globe.sensor;
 
-import controller.globe.GlobeScene;
+import globe.GlobeScene;
 
 /** Each display sphere has its own conversion from physical kilometers to scene units. */
 public enum SensorBody {

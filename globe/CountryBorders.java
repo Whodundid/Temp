@@ -1,4 +1,4 @@
-package controller.globe;
+package globe;
 
 import java.awt.Color;
 import java.io.BufferedInputStream;
@@ -7,10 +7,16 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
 
+import e3D.entity.Entity;
+import e3D.rendering.PerspectiveRenderer;
+import e3D.rendering.camera.Camera;
+import e3D.rendering.models.Sphere;
+import e3D.rendering.util.SurfaceOverlay;
+
 /**
  * Natural Earth boundaries, coastlines and geographic grid on the Earth mesh.
  */
-final class CountryBorders {
+public final class CountryBorders implements SurfaceOverlay {
     
     //===============
     // Static Fields
@@ -23,6 +29,20 @@ final class CountryBorders {
     private static final float[][] LATITUDE = loadSegments("/earth-latitude.bin");
     private static final float[][] LONGITUDE = loadSegments("/earth-longitude.bin");
     
+    //==============================
+    // Static Classes/Enums/Records
+    //==============================
+
+    private record Settings(
+        boolean borders,
+        boolean parallels,
+        boolean meridians,
+        boolean latitudeLabels,
+        boolean longitudeLabels,
+        Color latitudeColor,
+        Color longitudeColor
+    ){}
+
     //========
     // Fields
     //========
@@ -39,11 +59,47 @@ final class CountryBorders {
     private int height;
     private int[] coverage = new int[0];
     
-    //=========
-    // Methods
-    //=========
-    
-    void begin(int width, int height, Entity settings, double pixelsPerDegree) {
+    //===========
+    // Overrides
+    //===========
+
+    @Override
+    public Object cacheKey(Entity entity) {
+        if (!(entity instanceof GlobeEntity body)) return null;
+
+        return new Settings(
+            body.countryBorders,
+            body.latitudeLines,
+            body.longitudeLines,
+            body.latitudeLabels,
+            body.longitudeLabels,
+            body.latitudeColor,
+            body.longitudeColor
+        );
+    }
+
+    @Override
+    public boolean begin(
+        Entity entity,
+        Camera camera,
+        int width,
+        int height,
+        double focalLength,
+        double near
+    ){
+        // the boundary resources index the triangles of the viewer's specific sphere grid
+        if (!(entity instanceof GlobeEntity settings)) return false;
+        if (!settings.countryBorders && !settings.latitudeLines && !settings.longitudeLines) return false;
+        if (!(settings.model instanceof Sphere sphere)) return false;
+        if (sphere.stackCount != 64 || sphere.sectorCount != 128) return false;
+
+        double radius = sphere.radius * Math.max(
+            Math.abs(settings.scale.x),
+            Math.max(Math.abs(settings.scale.y), Math.abs(settings.scale.z))
+        );
+        double distance = camera.position.sub(settings.position).len();
+        double nearest = Math.max(near, distance - radius);
+        double pixelsPerDegree = Math.toRadians(1) * radius * focalLength / nearest;
         boundaries = selectBoundaries(pixelsPerDegree);
         showBorders = settings.countryBorders;
         showLatitude = settings.latitudeLines;
@@ -74,15 +130,19 @@ final class CountryBorders {
         else {
             Arrays.fill(coverage, 0);
         }
+
+        return true;
     }
-    
-    void markSurface(int index, double u, double v) {
+
+    @Override
+    public void markSurface(int index, double u, double v) {
         // the high bit records that Earth passed the depth test at this pixel
         coverage[index] |= 256;
         if (labels != null) labelPixels[index] = labels.sample(u, v);
     }
     
-    void composite(int[] pixels) {
+    @Override
+    public void composite(int[] pixels) {
         for (int i = 0; i < coverage.length; i++) {
             int sample = coverage[i];
 
@@ -101,7 +161,8 @@ final class CountryBorders {
         }
     }
     
-    void project(int face, double[][] vertices) {
+    @Override
+    public void project(int face, double[][] vertices) {
         layer = 0;
         if (showBorders) project(boundaries[face], vertices, 255);
         layer = 1;

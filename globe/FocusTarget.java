@@ -1,12 +1,11 @@
-package controller.globe;
+package globe;
 
-import controller.globe.math.Vector3;
+import e3D.math.Vector3;
 
 /**
- * World-space focus sampled on the EDT each simulation step; positions
+ * World-space camera focus. Positions
  * must be returned by value. The radius defines the camera's framing, zoom
- * scale and spherical clearance. Moving scene objects can implement this
- * without becoming a celestial body.
+ * scale and spherical clearance.
  */
 public interface FocusTarget {
 

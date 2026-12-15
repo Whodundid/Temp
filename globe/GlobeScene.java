@@ -1,10 +1,11 @@
-package controller.globe;
+package globe;
 
 import java.awt.image.BufferedImage;
 import java.util.List;
 
-import controller.globe.math.Vector3;
-import controller.globe.util.TextureLoader;
+import e3D.SceneAnimation;
+import e3D.math.Vector3;
+import globe.util.TextureLoader;
 
 /** Deliberately compact Earth/Moon demonstration, without physical scale or gravity simulation. */
 public final class GlobeScene {
@@ -26,7 +27,7 @@ public final class GlobeScene {
     private final CelestialBody moon;
     private final List<CelestialBody> bodies;
     private double phase = -Math.PI / 4;
-    private boolean orbitEnabled = true;
+    private final SceneAnimation orbit = new SceneAnimation(true);
 
     //==============
     // Constructors
@@ -64,7 +65,7 @@ public final class GlobeScene {
             throw new IllegalArgumentException("Finite nonnegative time required");
         }
         
-        if (orbitEnabled) {
+        if (orbit.isActive()) {
             phase = Math.IEEEremainder(phase + 2 * Math.PI * (seconds % MOON_ORBIT_PERIOD_SECONDS) / MOON_ORBIT_PERIOD_SECONDS, 2 * Math.PI);
         }
 
@@ -90,12 +91,13 @@ public final class GlobeScene {
     public List<CelestialBody> getBodies() { return bodies; }
     public CelestialBody getEarth() { return earth; }
     public CelestialBody getMoon() { return moon; }
-    public boolean isOrbitEnabled() { return orbitEnabled; }
+    SceneAnimation getAnimation() { return orbit; }
+    public boolean isOrbitEnabled() { return orbit.isActive(); }
 
     //=========
     // Setters
     //=========
 
-    public void setOrbitEnabled(boolean enabled) { orbitEnabled = enabled; }
+    public void setOrbitEnabled(boolean enabled) { orbit.setActive(enabled); }
 
 }

@@ -1,4 +1,4 @@
-package controller.globe.util;
+package globe.util;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -6,11 +6,10 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Random;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.MemoryCacheImageInputStream;
 
-/** Decode at a bounded resolution, rather than allocating the entire 21,600-pixel source image. */
+import e3D.obj.TextureDecoder;
+
+/** Selects globe textures and supplies generated fallbacks for missing resources. */
 public final class TextureLoader {
 
     //===============
@@ -63,34 +62,7 @@ public final class TextureLoader {
 
     public static BufferedImage resource(String name, int maximumDimension) throws IOException {
         try (InputStream input = TextureLoader.class.getResourceAsStream((name.startsWith("/")) ? name : "/" + name)) {
-            return (input == null) ? null : read(input, maximumDimension);
-        }
-    }
-
-    public static BufferedImage read(InputStream source, int maximumDimension) throws IOException {
-        if (maximumDimension < 1) throw new IllegalArgumentException("Positive image limit required");
-
-        try (var stream = new MemoryCacheImageInputStream(source)) {
-            var readers = ImageIO.getImageReaders(stream);
-            
-            if (!readers.hasNext()) {
-                throw new IOException("Unsupported image format");
-            }
-
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(stream, true, true);
-
-                int largest = Math.max(reader.getWidth(0), reader.getHeight(0));
-                int step = Math.max(1, (int) Math.ceil((double) largest / maximumDimension));
-                var params = reader.getDefaultReadParam();
-                params.setSourceSubsampling(step, step, 0, 0);
-
-                return reader.read(0, params);
-            }
-            finally {
-                reader.dispose();
-            }
+            return (input == null) ? null : TextureDecoder.read(input, maximumDimension);
         }
     }
 

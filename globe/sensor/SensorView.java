@@ -1,13 +1,13 @@
-package controller.globe.sensor;
+package globe.sensor;
 
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import controller.globe.Entity;
-import controller.globe.math.Vector3;
-import controller.globe.models.Line3D;
+import e3D.entity.Entity;
+import e3D.math.Vector3;
+import e3D.rendering.models.Line3D;
 
 /** Site in host-body coordinates. Angles use degrees clockwise from north and above the horizon. */
 public final class SensorView {

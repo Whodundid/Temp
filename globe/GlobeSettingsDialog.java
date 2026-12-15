@@ -1,23 +1,21 @@
-package controller.globe;
+package globe;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.FlowLayout;
 import java.awt.GridLayout;
-import java.awt.event.KeyEvent;
 import java.util.Locale;
+
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JColorChooser;
-import javax.swing.JComponent;
-import javax.swing.JDialog;
 import javax.swing.JPanel;
-import javax.swing.KeyStroke;
+
+import e3D.swing.SceneSettingsDialog;
 
 /** Live display options for a single globe window. */
 @SuppressWarnings("serial")
-final class GlobeSettingsDialog extends JDialog {
+final class GlobeSettingsDialog extends SceneSettingsDialog {
 
     //========
     // Fields
@@ -30,43 +28,25 @@ final class GlobeSettingsDialog extends JDialog {
     //==============
 
     GlobeSettingsDialog(Test3DWindow owner) {
-        super(owner, "Settings", false);
+        super(owner, owner.getRenderingPanel());
         panel = owner.getRenderingPanel();
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setResizable(false);
-
-        JPanel body = new JPanel(new BorderLayout(0, 12));
-        body.setBorder(BorderFactory.createEmptyBorder(14, 16, 10, 16));
-        setContentPane(body);
-
-        JCheckBox lighting = new JCheckBox("Lighting", panel.isLightingEnabled());
-        lighting.setToolTipText("Uncheck to render the entire scene at full brightness");
-        lighting.addActionListener(e -> panel.setLightingEnabled(lighting.isSelected()));
 
         JCheckBox borders = new JCheckBox("Borders", getEarth().countryBorders);
         borders.setToolTipText("International boundaries and coastlines");
-        borders.addActionListener(e -> getEarth().countryBorders = borders.isSelected());
+        borders.addActionListener(e -> {
+            getEarth().countryBorders = borders.isSelected();
+            panel.requestRender();
+        });
 
-        JPanel scene = new JPanel(new GridLayout(1, 2));
-        scene.add(lighting);
-        scene.add(borders);
-        body.add(scene, BorderLayout.NORTH);
-
+        JPanel map = new JPanel(new BorderLayout(0, 6));
+        map.add(borders, BorderLayout.NORTH);
         JPanel grid = new JPanel(new GridLayout(2, 3, 8, 8));
         grid.setBorder(BorderFactory.createTitledBorder("Geographic grid (15°)"));
         addGridRow(grid, true);
         addGridRow(grid, false);
-        body.add(grid, BorderLayout.CENTER);
+        map.add(grid, BorderLayout.CENTER);
+        add(map, BorderLayout.CENTER);
 
-        JButton close = new JButton("Close");
-        close.addActionListener(e -> dispose());
-        JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        footer.add(close);
-        body.add(footer, BorderLayout.SOUTH);
-
-        getRootPane().setDefaultButton(close);
-        KeyStroke escape = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);
-        body.registerKeyboardAction(e -> dispose(), escape, JComponent.WHEN_IN_FOCUSED_WINDOW);
         pack();
         setLocationRelativeTo(owner);
     }
@@ -76,7 +56,7 @@ final class GlobeSettingsDialog extends JDialog {
     //==================
 
     private void addGridRow(JPanel grid, boolean latitude) {
-        Entity earth = getEarth();
+        GlobeEntity earth = getEarth();
         String name = (latitude) ? "Latitude" : "Longitude";
         boolean visible = (latitude) ? earth.latitudeLines : earth.longitudeLines;
         boolean labeled = (latitude) ? earth.latitudeLabels : earth.longitudeLabels;
@@ -94,11 +74,13 @@ final class GlobeSettingsDialog extends JDialog {
             // resolve the current entity because the scene can be rebuilt with this dialog open
             if (latitude) getEarth().latitudeLines = selected;
             else getEarth().longitudeLines = selected;
+            panel.requestRender();
         });
 
         labels.addActionListener(e -> {
             if (latitude) getEarth().latitudeLabels = labels.isSelected();
             else getEarth().longitudeLabels = labels.isSelected();
+            panel.requestRender();
         });
 
         JButton swatch = new JButton();
@@ -115,6 +97,7 @@ final class GlobeSettingsDialog extends JDialog {
             else getEarth().longitudeColor = selected;
 
             updateSwatch(swatch, selected);
+            panel.requestRender();
         });
 
         grid.add(lines);
@@ -133,6 +116,6 @@ final class GlobeSettingsDialog extends JDialog {
     // Getters
     //=========
 
-    private Entity getEarth() { return panel.getScene().getEarth().getEntity(); }
+    private GlobeEntity getEarth() { return panel.getScene().getEarth().getEntity(); }
 
 }

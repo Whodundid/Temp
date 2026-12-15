@@ -1,4 +1,4 @@
-package controller.globe;
+package globe;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -19,13 +19,15 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 
-import controller.globe.math.Vector3;
-import controller.globe.models.Model;
-import controller.globe.models.Particles;
-import controller.globe.models.PositionCovariance;
-import controller.globe.sensor.SensorRegistry;
-import controller.globe.track.TrackRegistry;
-import controller.globe.util.TextureLoader;
+import e3D.entity.Entity;
+import e3D.math.Vector3;
+import e3D.rendering.PerspectiveRenderer;
+import e3D.rendering.models.Model;
+import e3D.rendering.models.Particles;
+import globe.track.PositionCovariance;
+import globe.sensor.SensorRegistry;
+import globe.track.TrackRegistry;
+import globe.util.TextureLoader;
 
 /** Standalone entry point, also callable by the surrounding launcher with new Test3DWindow(). */
 @SuppressWarnings("serial")
@@ -91,6 +93,7 @@ public class Test3DWindow extends JFrame {
         });
 
         JCheckBox orbit = new JCheckBox("Orbit Moon", drawPanel.getScene().isOrbitEnabled());
+        orbit.setToolTipText("Keeps the scene updating even when continuous rendering is off");
         orbit.addActionListener(e -> {
             drawPanel.getScene().setOrbitEnabled(orbit.isSelected());
             drawPanel.requestFocusInWindow();
@@ -100,6 +103,7 @@ public class Test3DWindow extends JFrame {
         home.addActionListener(e -> {
             drawPanel.getCamera().home();
             drawPanel.getInputController().clear();
+            drawPanel.requestRender();
             drawPanel.requestFocusInWindow();
         });
 
@@ -107,6 +111,7 @@ public class Test3DWindow extends JFrame {
         mode.addActionListener(e -> {
             drawPanel.getCamera().toggleFree();
             drawPanel.getInputController().clear();
+            drawPanel.requestRender();
             drawPanel.requestFocusInWindow();
         });
 
@@ -117,6 +122,7 @@ public class Test3DWindow extends JFrame {
         cloud.setToolTipText("Show a sample track, Gaussian particles and its two-sigma ellipsoid");
         cloud.addActionListener(e -> {
             example.hidden = !cloud.isSelected();
+            drawPanel.requestRender();
             drawPanel.requestFocusInWindow();
         });
 
@@ -297,10 +303,10 @@ public class Test3DWindow extends JFrame {
     private static void renderSmoke(Path path) throws IOException {
         BufferedImage texture = TextureLoader.earth();
         GlobeScene scene = new GlobeScene(texture, TextureLoader.resource("/2k_moon.jpg", 2048));
-        Camera camera = new Camera();
+        GlobeCamera camera = new GlobeCamera();
         camera.focusOn(scene.getEarth());
 
-        PerspectiveRenderer renderer = new PerspectiveRenderer(800, 600);
+        PerspectiveRenderer renderer = new PerspectiveRenderer(800, 600, new CountryBorders());
         BufferedImage image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_ARGB);
         renderer.render(
             camera,
@@ -316,7 +322,7 @@ public class Test3DWindow extends JFrame {
 
         ImageIO.write(image, "png", path.toFile());
 
-        Entity earth = scene.getEarth().getEntity();
+        GlobeEntity earth = scene.getEarth().getEntity();
         earth.latitudeLines = true;
         earth.longitudeLines = true;
         var bodies = scene.getBodies().stream().map(CelestialBody::getEntity).toList();
@@ -362,4 +368,3 @@ public class Test3DWindow extends JFrame {
     }
 
 }
-

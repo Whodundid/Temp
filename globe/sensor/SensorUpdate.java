@@ -1,4 +1,4 @@
-package controller.globe.sensor;
+package globe.sensor;
 
 /** Complete site and pointing sample. Longitude is east-positive and azimuth is clockwise from local north. */
 public record SensorUpdate(

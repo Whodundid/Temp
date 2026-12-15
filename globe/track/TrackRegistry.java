@@ -1,4 +1,4 @@
-package controller.globe.track;
+package globe.track;
 
 import java.awt.Color;
 import java.util.HashMap;
@@ -9,11 +9,10 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 
-import controller.globe.Entity;
-import controller.globe.math.Vector3;
-import controller.globe.models.Model;
-import controller.globe.models.Particles;
-import controller.globe.models.PositionCovariance;
+import e3D.entity.Entity;
+import e3D.math.Vector3;
+import e3D.rendering.models.Model;
+import e3D.rendering.models.Particles;
 
 /** Thread-safe latest track samples. Each identifier points to one shared track. */
 public final class TrackRegistry {

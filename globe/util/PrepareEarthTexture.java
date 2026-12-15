@@ -1,4 +1,4 @@
-package controller.globe.util;
+package globe.util;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
@@ -6,6 +6,8 @@ import java.nio.file.Path;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
+
+import e3D.obj.TextureDecoder;
 
 /** Build-time conversion: decode the large source once and package a bounded, sharp JPEG. JDK only. */
 public final class PrepareEarthTexture {
@@ -28,7 +30,7 @@ public final class PrepareEarthTexture {
         Path source = Path.of(args[0]), target = Path.of(args[1]);
         BufferedImage decoded;
         try (var input = Files.newInputStream(source)) {
-            decoded = TextureLoader.read(input, Integer.parseInt(args[2]));
+            decoded = TextureDecoder.read(input, Integer.parseInt(args[2]));
         }
 
         BufferedImage rgb = new BufferedImage(decoded.getWidth(), decoded.getHeight(), BufferedImage.TYPE_INT_RGB);

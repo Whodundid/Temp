@@ -1,12 +1,11 @@
-package controller.globe.track;
+package globe.track;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import controller.globe.math.Vector3;
-import controller.globe.models.PositionCovariance;
+import e3D.math.Vector3;
 
 /** Complete world-space sample. A null covariance hides the uncertainty surface. */
 public record TrackUpdate(

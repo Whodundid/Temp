@@ -1,13 +1,13 @@
-package controller.globe.sensor;
+package globe.sensor;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-import controller.globe.Entity;
-import controller.globe.GlobeScene;
-import controller.globe.math.Vector3;
+import e3D.entity.Entity;
+import e3D.math.Vector3;
+import globe.GlobeScene;
 
 /** Thread-safe, latest-sample storage. A render frame only builds geometry for changed sensors. */
 public final class SensorRegistry {

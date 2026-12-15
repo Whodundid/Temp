@@ -1,4 +1,4 @@
-package controller.globe;
+package globe;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -24,8 +24,9 @@ import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingWorker;
 
-import controller.globe.math.Vector3;
-import controller.globe.models.Particles;
+import e3D.entity.Entity;
+import e3D.math.Vector3;
+import e3D.rendering.models.Particles;
 
 /** Places independent world-space annotations in the active viewer. */
 @SuppressWarnings("serial")
@@ -123,7 +124,7 @@ final class MarkerDialog extends JDialog {
     //==================
 
     private void centerPosition() {
-        Camera camera = panel.getCamera();
+        GlobeCamera camera = panel.getCamera();
         float distance = (float) Math.max(.01, camera.getAltitude() * .9);
         Vector3 point = camera.position.add(camera.getForward().mul(distance));
 

@@ -1,9 +1,9 @@
-package controller.globe;
+package globe;
 
 import java.awt.image.BufferedImage;
 
-import controller.globe.math.Vector3;
-import controller.globe.models.Sphere;
+import e3D.math.Vector3;
+import e3D.rendering.models.Sphere;
 
 /** Spherical focus target with one render entity, in scene units. Owned by the EDT. */
 public final class CelestialBody implements FocusTarget {
@@ -14,7 +14,7 @@ public final class CelestialBody implements FocusTarget {
 
     private final String name;
     private final float radius;
-    private final Entity entity;
+    private final GlobeEntity entity;
 
     //==============
     // Constructors
@@ -27,7 +27,7 @@ public final class CelestialBody implements FocusTarget {
 
         this.name = name;
         this.radius = radius;
-        entity = new Entity(name, null);
+        entity = new GlobeEntity(name, null);
         setPosition(position);
         setTexture(texture);
     }
@@ -45,7 +45,7 @@ public final class CelestialBody implements FocusTarget {
     // Getters
     //=========
 
-    public Entity getEntity() { return entity; }
+    public GlobeEntity getEntity() { return entity; }
 
     //=========
     // Setters

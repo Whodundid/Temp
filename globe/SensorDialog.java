@@ -1,4 +1,4 @@
-package controller.globe;
+package globe;
 
 import java.awt.BorderLayout;
 import java.awt.GridLayout;
@@ -12,9 +12,9 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 
-import controller.globe.sensor.SensorBody;
-import controller.globe.sensor.SensorRegistry;
-import controller.globe.sensor.SensorUpdate;
+import globe.sensor.SensorBody;
+import globe.sensor.SensorRegistry;
+import globe.sensor.SensorUpdate;
 
 /** Edits named sites without pausing camera movement or the Moon orbit. */
 @SuppressWarnings("serial")
@@ -191,6 +191,7 @@ final class SensorDialog extends JDialog {
             }
 
             reload(sample.name());
+            panel.requestRender();
         } catch (IllegalArgumentException | NoSuchElementException e) {
             JOptionPane.showMessageDialog(this, e.getMessage(), "Sensor settings", JOptionPane.WARNING_MESSAGE);
         }
@@ -201,7 +202,8 @@ final class SensorDialog extends JDialog {
             var entry = sensors.getEntry(selected());
             focus.setSelectedItem(entry.body().toString());
             var offset = entry.view().point(0, 0, 0);
-            panel.getCamera().faceSite(offset);
+            panel.getCamera().faceOffset(offset);
+            panel.requestRender();
         } catch (NoSuchElementException e) {
             reload(null);
         }
@@ -218,6 +220,7 @@ final class SensorDialog extends JDialog {
         if (answer != JOptionPane.YES_OPTION) return;
 
         sensors.remove(key);
+        panel.requestRender();
         reload(null);
     }
 
