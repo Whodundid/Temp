@@ -21,6 +21,7 @@ import javax.swing.Timer;
 
 import e3D.entity.Entity;
 import e3D.math.Vector3;
+import e3D.rendering.PanoramicSky;
 import e3D.rendering.PerspectiveRenderer;
 import e3D.rendering.models.Model;
 import e3D.rendering.models.Particles;
@@ -180,6 +181,31 @@ public class Test3DWindow extends JFrame {
         pack();
         setLocationByPlatform(true);
         setVisible(true);
+        // decode and copy the panorama off the event thread
+        new SwingWorker<PanoramicSky, Void>() {
+
+            //===========
+            // Overrides
+            //===========
+
+            @Override
+            protected PanoramicSky doInBackground() throws IOException {
+                return TextureLoader.starfield();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    PanoramicSky sky = get();
+                    if (sky != null && isDisplayable()) drawPanel.setStarfield(sky);
+                }
+                catch (Exception e) {
+                    System.err.println("Starfield unavailable. " + e.getMessage());
+                }
+            }
+
+        }.execute();
+
         // disk/image decoding never blocks the EDT; missing resources keep the generated fallback.
         new SwingWorker<BufferedImage, Void>() {
             @Override
@@ -303,6 +329,9 @@ public class Test3DWindow extends JFrame {
     private static void renderSmoke(Path path) throws IOException {
         BufferedImage texture = TextureLoader.earth();
         GlobeScene scene = new GlobeScene(texture, TextureLoader.moon());
+        PanoramicSky starfield = TextureLoader.starfield();
+        if (starfield == null) throw new IOException("Missing starfield panorama");
+        scene.setBackground(starfield);
         GlobeCamera camera = new GlobeCamera();
         camera.focusOn(scene.getEarth());
 

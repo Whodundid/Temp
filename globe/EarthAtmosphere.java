@@ -5,7 +5,7 @@ import e3D.math.Matrix4;
 import e3D.math.Vector3;
 
 /** A stylized Earth sky. All distances are relative to the globe's radius. */
-record EarthAtmosphere(float x, float y, float z, float radius) implements Scene.Sky {
+record EarthAtmosphere(float x, float y, float z, float radius, Scene.Sky background) implements Scene.Sky {
 
     //===========
     // Overrides
@@ -49,6 +49,10 @@ record EarthAtmosphere(float x, float y, float z, float radius) implements Scene
 
         // fade the sky in smoothly between orbit and the camera's minimum clearance
         double air = smooth((1.09 - distance) / .085);
+        // the same transmission attenuates the starfield and distant opaque bodies
+        if (depth == null && background != null && air < 1) {
+            background.paint(pixels, width, height, view, projection);
+        }
         if (air == 0 && forward < -1.09) return;
 
         double stepX = 2.0 / (width * projection.m00);
@@ -98,8 +102,7 @@ record EarthAtmosphere(float x, float y, float z, float radius) implements Scene
                 int green = (int) (glow * (113 + 92 * rim) + air * (139 + 80 * haze));
                 int blue = (int) (glow * 255 + air * (237 + 18 * haze));
 
-                if (depth != null) {
-                    // transmit the distant surface through the same glow seen against space
+                if (depth != null || background != null) {
                     int surface = pixels[index];
                     double transmission = 1 - glow - air;
                     red += (int) (((surface >>> 16) & 255) * transmission);

@@ -34,6 +34,7 @@ public class RenderingPanel extends RenderPanel {
     private final List<Entity> markers = new ArrayList<>();
     private final MouseLookController input;
     private boolean showHelp = true;
+    private Scene.Sky starfield;
     private BufferedImage globeTexture;
     private BufferedImage moonTexture;
     private GlobeScene scene;
@@ -125,6 +126,7 @@ public class RenderingPanel extends RenderPanel {
 
         BufferedImage image = (globeTexture != null) ? globeTexture : Test3DWindow.world;
         scene = new GlobeScene(image, (moonTexture != null) ? moonTexture : Test3DWindow.moon);
+        scene.setBackground(starfield);
         scene.setOrbitEnabled(orbitEnabled);
         setSceneAnimation(scene.getAnimation());
         if (previousEarth != null) scene.getEarth().getEntity().copyMapSettings(previousEarth);
@@ -222,6 +224,12 @@ public class RenderingPanel extends RenderPanel {
     //=========
     // Setters
     //=========
+
+    public void setStarfield(Scene.Sky sky) {
+        starfield = sky;
+        scene.setBackground(sky);
+        invalidateFrame();
+    }
 
     public void setGlobeTexture(BufferedImage texture) {
         globeTexture = texture;

@@ -28,6 +28,7 @@ public final class GlobeScene {
     // Fields
     //========
 
+    private Scene.Sky background;
     private final CelestialBody earth;
     private final CelestialBody moon;
     private final List<CelestialBody> bodies;
@@ -61,14 +62,16 @@ public final class GlobeScene {
     // Methods
     //=========
 
+    void setBackground(Scene.Sky value) { background = value; }
+
     Scene frame(Camera camera, List<? extends Entity> entities) {
         Vector3 center = earth.getFocusPosition();
-        var sky = new EarthAtmosphere(center.x, center.y, center.z, EARTH_RADIUS);
+        var sky = new EarthAtmosphere(center.x, center.y, center.z, EARTH_RADIUS, background);
         GlobeEntity body = earth.getEntity();
         boolean layerVisible = body.getLayer() == null || body.getLayer().isVisible();
         boolean visible = layerVisible && !body.hidden && body.model != null && body.model.visible;
 
-        return new Scene(camera, entities, Color.BLACK, new SceneAnimation(), (visible) ? sky : null);
+        return new Scene(camera, entities, Color.BLACK, new SceneAnimation(), (visible) ? sky : background);
     }
 
     public CelestialBody findBody(String name) {

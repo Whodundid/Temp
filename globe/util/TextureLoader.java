@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Random;
 
+import e3D.rendering.PanoramicSky;
 import e3D.rendering.TextureDecoder;
 import e3D.rendering.TiledTexture;
 
@@ -71,6 +72,14 @@ public final class TextureLoader {
 
         int limit = Math.min(2048, memoryLimit() / 2);
         return resource("/2k_moon.jpg", limit);
+    }
+
+    public static PanoramicSky starfield() throws IOException {
+        int limit = (Runtime.getRuntime().maxMemory() < 256L * 1024 * 1024) ? 2048 : 4096;
+        BufferedImage image = resource("/stars_darker.jpg", limit);
+        if (image == null) return null;
+
+        return new PanoramicSky(image).withRotationDegrees(0, -45, 24).withBrightness(.85);
     }
 
     public static BufferedImage resource(String name, int maximumDimension) throws IOException {
