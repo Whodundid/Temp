@@ -7,7 +7,7 @@ import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 
-import e3D.obj.TextureDecoder;
+import e3D.rendering.TextureDecoder;
 
 /** Build-time conversion: decode the large source once and package a bounded, sharp JPEG. JDK only. */
 public final class PrepareEarthTexture {

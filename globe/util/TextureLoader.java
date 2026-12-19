@@ -7,7 +7,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Random;
 
-import e3D.obj.TextureDecoder;
+import e3D.rendering.TextureDecoder;
+import e3D.rendering.TiledTexture;
 
 /** Selects globe textures and supplies generated fallbacks for missing resources. */
 public final class TextureLoader {
@@ -38,6 +39,10 @@ public final class TextureLoader {
             throw new IllegalArgumentException("globe.textureSize must be between 1 and 21600");
         }
 
+        TiledTexture tiled = TiledTexture.open(TextureLoader.class, "/tiles-earth", limit);
+        if (tiled != null) return tiled;
+
+        limit = Math.min(limit, memoryLimit());
         for (String resource : new String[] { EARTH_PREPARED, EARTH_SOURCE, EARTH_SMALL }) {
             try {
                 BufferedImage image = resource(resource, limit);
@@ -58,6 +63,14 @@ public final class TextureLoader {
         System.err.println("Earth image resources unavailable; using generated fallback");
 
         return fallback();
+    }
+
+    public static BufferedImage moon() throws IOException {
+        TiledTexture tiled = TiledTexture.open(TextureLoader.class, "/tiles-moon");
+        if (tiled != null) return tiled;
+
+        int limit = Math.min(2048, memoryLimit() / 2);
+        return resource("/2k_moon.jpg", limit);
     }
 
     public static BufferedImage resource(String name, int maximumDimension) throws IOException {
@@ -122,6 +135,20 @@ public final class TextureLoader {
         g.dispose();
 
         return image;
+    }
+
+    //=======================
+    // Static Helper Methods
+    //=======================
+
+    private static int memoryLimit() {
+        // reserve most of the heap for geometry, render buffers and application data.
+        // both 2:1 maps together need roughly six bytes per squared Earth width
+        // including decoded images, renderer copies and mip levels.
+        long heap = Runtime.getRuntime().maxMemory();
+        long available = heap / 4;
+        int width = (int) Math.sqrt(available / 6.0);
+        return Math.max(512, Integer.highestOneBit(width));
     }
 
 }

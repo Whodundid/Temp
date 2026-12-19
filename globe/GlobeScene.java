@@ -1,9 +1,14 @@
 package globe;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.util.List;
 
+import e3D.Scene;
 import e3D.SceneAnimation;
+import e3D.entity.Entity;
+import e3D.rendering.camera.Camera;
+import e3D.rendering.models.MeshIndex;
 import e3D.math.Vector3;
 import globe.util.TextureLoader;
 
@@ -38,7 +43,8 @@ public final class GlobeScene {
             "Earth",
             EARTH_RADIUS,
             new Vector3(),
-            (earthTexture != null) ? earthTexture : TextureLoader.fallback()
+            (earthTexture != null) ? earthTexture : TextureLoader.fallback(),
+            MeshIndex.Type.OCTREE
         );
         moon = new CelestialBody(
             "Moon",
@@ -54,6 +60,16 @@ public final class GlobeScene {
     //=========
     // Methods
     //=========
+
+    Scene frame(Camera camera, List<? extends Entity> entities) {
+        Vector3 center = earth.getFocusPosition();
+        var sky = new EarthAtmosphere(center.x, center.y, center.z, EARTH_RADIUS);
+        GlobeEntity body = earth.getEntity();
+        boolean layerVisible = body.getLayer() == null || body.getLayer().isVisible();
+        boolean visible = layerVisible && !body.hidden && body.model != null && body.model.visible;
+
+        return new Scene(camera, entities, Color.BLACK, new SceneAnimation(), (visible) ? sky : null);
+    }
 
     public CelestialBody findBody(String name) {
         return bodies.stream().filter(body -> body.getName().equals(name)).findFirst()

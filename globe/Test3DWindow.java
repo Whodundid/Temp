@@ -204,7 +204,7 @@ public class Test3DWindow extends JFrame {
         new SwingWorker<BufferedImage, Void>() {
             @Override
             protected BufferedImage doInBackground() throws IOException {
-                return TextureLoader.resource("/2k_moon.jpg", 2048);
+                return TextureLoader.moon();
             }
 
             @Override
@@ -302,21 +302,15 @@ public class Test3DWindow extends JFrame {
 
     private static void renderSmoke(Path path) throws IOException {
         BufferedImage texture = TextureLoader.earth();
-        GlobeScene scene = new GlobeScene(texture, TextureLoader.resource("/2k_moon.jpg", 2048));
+        GlobeScene scene = new GlobeScene(texture, TextureLoader.moon());
         GlobeCamera camera = new GlobeCamera();
         camera.focusOn(scene.getEarth());
 
         PerspectiveRenderer renderer = new PerspectiveRenderer(800, 600, new CountryBorders());
         BufferedImage image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_ARGB);
-        renderer.render(
-            camera,
-            scene.getBodies().stream().map(CelestialBody::getEntity).toList(),
-            image,
-            800,
-            600,
-            true,
-            false
-        );
+        var bodies = scene.getBodies().stream().map(CelestialBody::getEntity).toList();
+        var frame = scene.frame(camera, bodies);
+        renderer.render(frame, image);
         if (path.toAbsolutePath().getParent() != null)
             Files.createDirectories(path.toAbsolutePath().getParent());
 
@@ -325,8 +319,8 @@ public class Test3DWindow extends JFrame {
         GlobeEntity earth = scene.getEarth().getEntity();
         earth.latitudeLines = true;
         earth.longitudeLines = true;
-        var bodies = scene.getBodies().stream().map(CelestialBody::getEntity).toList();
-        renderer.render(camera, bodies, image, 800, 600, true, false);
+
+        renderer.render(frame, image);
 
         Path gridPath = path.resolveSibling("grid-" + path.getFileName());
         ImageIO.write(image, "png", gridPath.toFile());
@@ -334,7 +328,7 @@ public class Test3DWindow extends JFrame {
         earth.longitudeColor = new Color(90, 225, 255);
         earth.latitudeLabels = true;
         earth.longitudeLabels = true;
-        renderer.render(camera, bodies, image, 800, 600, true, false);
+        renderer.render(frame, image);
         Path labelPath = path.resolveSibling("labels-" + path.getFileName());
         ImageIO.write(image, "png", labelPath.toFile());
 
@@ -342,21 +336,22 @@ public class Test3DWindow extends JFrame {
         earth.longitudeLines = false;
 
         renderer.setLightingEnabled(false);
-        renderer.render(camera, bodies, image, 800, 600, true, false);
+        renderer.render(frame, image);
         Path brightPath = path.resolveSibling("full-bright-" + path.getFileName());
         ImageIO.write(image, "png", brightPath.toFile());
 
         renderer.setLightingEnabled(true);
+        // face along the local horizon with the camera just above the surface
+        var up = new Vector3(0, .56f, .8285f).normalize();
+        var north = new Vector3(0, up.z, -up.y);
+        camera.position.set(up.mul(GlobeScene.EARTH_RADIUS * 1.005f));
+        camera.setOrientationLook(north.sub(up.mul(.12f)), up, 0);
+        renderer.render(frame, image);
+        Path horizonPath = path.resolveSibling("horizon-" + path.getFileName());
+        ImageIO.write(image, "png", horizonPath.toFile());
+
         camera.focusOn(scene.getMoon());
-        renderer.render(
-            camera,
-            scene.getBodies().stream().map(CelestialBody::getEntity).toList(),
-            image,
-            800,
-            600,
-            true,
-            false
-        );
+        renderer.render(frame, image);
 
         Path moonPath = path.resolveSibling("moon-" + path.getFileName());
         ImageIO.write(image, "png", moonPath.toFile());

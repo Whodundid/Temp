@@ -82,7 +82,7 @@ public class RenderingPanel extends RenderPanel {
     protected Scene snapshotScene() {
         camera.setViewport(getHeight(), getFieldOfView());
         if (!isAnimationEnabled()) camera.trackCenter(focusTarget.getFocusPosition());
-        return new Scene(camera.snapshot(), snapshotEntities());
+        return scene.frame(camera.snapshot(), snapshotEntities());
     }
 
     @Override
@@ -197,7 +197,9 @@ public class RenderingPanel extends RenderPanel {
     List<Entity> snapshotEntities() {
         List<Entity> frame = new ArrayList<>();
 
-        for (Entity live : entities) frame.add(live.snapshot());
+        for (Entity live : entities) {
+            if (live.getParent() == null) frame.add(live.snapshot());
+        }
 
         frame.addAll(sensorLines);
         sensors.appendTo(frame, scene);

@@ -8,15 +8,15 @@ import java.io.UncheckedIOException;
 import java.util.Arrays;
 
 import e3D.entity.Entity;
-import e3D.rendering.PerspectiveRenderer;
 import e3D.rendering.camera.Camera;
 import e3D.rendering.models.Sphere;
-import e3D.rendering.util.SurfaceOverlay;
+import e3D.rendering.PerspectiveRenderer;
+import e3D.rendering.SurfaceOverlay;
 
 /**
  * Natural Earth boundaries, coastlines and geographic grid on the Earth mesh.
  */
-public final class CountryBorders implements SurfaceOverlay {
+public final class CountryBorders implements SurfaceOverlay.Parallel {
     
     //===============
     // Static Fields
@@ -142,8 +142,8 @@ public final class CountryBorders implements SurfaceOverlay {
     }
     
     @Override
-    public void composite(int[] pixels) {
-        for (int i = 0; i < coverage.length; i++) {
+    public void composite(int[] pixels, int start, int end) {
+        for (int i = start; i < end; i++) {
             int sample = coverage[i];
 
             // exclude pixels where another object won the depth test
@@ -211,10 +211,12 @@ public final class CountryBorders implements SurfaceOverlay {
     }
     
     private void stroke(double x, double y, double endX, double endY, int opacity) {
-        int left = Math.max(0, (int) Math.floor(Math.min(x, endX) - 1));
-        int right = Math.min(width - 1, (int) Math.ceil(Math.max(x, endX)));
-        int top = Math.max(0, (int) Math.floor(Math.min(y, endY) - 1));
-        int bottom = Math.min(height - 1, (int) Math.ceil(Math.max(y, endY)));
+        // pixel centers are half a pixel beyond their indices. only centers within
+        // one pixel of the segment can contribute to the antialiasing ramp.
+        int left = Math.max(0, (int) Math.ceil(Math.min(x, endX) - 1.5));
+        int right = Math.min(width - 1, (int) Math.floor(Math.max(x, endX) + .5));
+        int top = Math.max(0, (int) Math.ceil(Math.min(y, endY) - 1.5));
+        int bottom = Math.min(height - 1, (int) Math.floor(Math.max(y, endY) + .5));
         
         double deltaX = endX - x;
         double deltaY = endY - y;
@@ -225,7 +227,11 @@ public final class CountryBorders implements SurfaceOverlay {
                 double horizontal = column + .5 - x;
                 double vertical = row + .5 - y;
                 double along = horizontal * deltaX + vertical * deltaY;
-                double fraction = (squaredLength == 0) ? 0 : Math.max(0, Math.min(1, along / squaredLength));
+                // most short border segments sample the end caps, which need no division
+                double fraction = 0;
+                if (along > 0 && squaredLength > 0) {
+                    fraction = (along >= squaredLength) ? 1 : along / squaredLength;
+                }
                 
                 horizontal -= fraction * deltaX;
                 vertical -= fraction * deltaY;

@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 
 import e3D.math.Vector3;
 import e3D.rendering.models.Sphere;
+import e3D.rendering.models.MeshIndex;
 
 /** Spherical focus target with one render entity, in scene units. Owned by the EDT. */
 public final class CelestialBody implements FocusTarget {
@@ -15,12 +16,18 @@ public final class CelestialBody implements FocusTarget {
     private final String name;
     private final float radius;
     private final GlobeEntity entity;
+    private final MeshIndex.Type index;
 
     //==============
     // Constructors
     //==============
 
     public CelestialBody(String name, float radius, Vector3 position, BufferedImage texture) {
+        this(name, radius, position, texture, MeshIndex.Type.BVH);
+    }
+
+    CelestialBody(String name, float radius, Vector3 position, BufferedImage texture, MeshIndex.Type index) {
+        this.index = index;
         if (name == null || name.isBlank() || !Float.isFinite(radius) || radius <= 0) {
             throw new IllegalArgumentException("A named body with a positive radius is required");
         }
@@ -61,6 +68,7 @@ public final class CelestialBody implements FocusTarget {
 
     public void setTexture(BufferedImage texture) {
         Sphere sphere = new Sphere(radius, 64, 128, texture);
+        sphere.rebuildMeshIndex(index);
         sphere.minimumBrightness = .35f;
         entity.model = sphere;
     }
